@@ -1,0 +1,16 @@
+# PlatformIO build artifacts
+.pio/
+.vscode/.browse.c_cpp.db*
+.vscode/ipch/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local runtime databases and logs
+*.sqlite
+*.db
+*.csv
