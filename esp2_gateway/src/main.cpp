@@ -7,8 +7,8 @@
 #include "protocol.h"
 
 // Set to 1 for human-readable Serial Monitor logs & T1.4 self-test;
-// set to 0 to stream raw 32-byte binary frames to the Python PC Host.
-#define DEBUG_TEXT_MODE 1
+// set to 0 to stream raw 32-byte binary frames to the Python PC Host (T2.3).
+#define DEBUG_TEXT_MODE 0
 
 static constexpr uint32_t UART_BAUD_RATE       = 115200U;
 static constexpr uint32_t SPI_CLOCK_HZ         = 1000000U;  // 1 MHz per spec (F04)

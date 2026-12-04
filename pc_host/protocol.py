@@ -121,3 +121,95 @@ class AutoFrame:
             sample_rate=rate,
             reserved=res,
         )
+
+
+DTC_NAMES = (
+    (DTC_BIT_P0118, "P0118"),
+    (DTC_BIT_P0219, "P0219"),
+    (DTC_BIT_C0035, "C0035"),
+    (DTC_BIT_U0100, "U0100"),
+)
+
+
+def format_dtc_bitmask(bitmask: int) -> str:
+    """Return comma-separated OBD-II DTC codes for active bits, or 'NONE'."""
+    active = [name for bit, name in DTC_NAMES if bitmask & bit]
+    return ",".join(active) if active else "NONE"
+
+
+@dataclass
+class StreamStats:
+    """Link health counters tracked by FrameStreamParser."""
+
+    rx_ok: int = 0
+    crc_err: int = 0
+    dropped: int = 0
+    resync_bytes: int = 0
+
+    @property
+    def total_expected(self) -> int:
+        return self.rx_ok + self.dropped
+
+    @property
+    def loss_percent(self) -> float:
+        total = self.total_expected
+        return (100.0 * self.dropped / total) if total > 0 else 0.0
+
+
+class FrameStreamParser:
+    """Sliding-buffer binary stream parser that extracts 32-byte 0xAA..0x55 frames."""
+
+    def __init__(self) -> None:
+        self._buf = bytearray()
+        self._last_seq: int | None = None
+        self.stats = StreamStats()
+
+    def feed(self, chunk: bytes) -> list[AutoFrame]:
+        """Append incoming UART bytes and return all valid frames decoded so far."""
+        if not chunk:
+            return []
+
+        self._buf.extend(chunk)
+        frames: list[AutoFrame] = []
+
+        while len(self._buf) >= FRAME_SIZE:
+            sof_idx = self._buf.find(FRAME_SOF)
+            if sof_idx == -1:
+                self.stats.resync_bytes += len(self._buf)
+                self._buf.clear()
+                break
+
+            if sof_idx > 0:
+                self.stats.resync_bytes += sof_idx
+                del self._buf[:sof_idx]
+                if len(self._buf) < FRAME_SIZE:
+                    break
+
+            candidate = bytes(self._buf[:FRAME_SIZE])
+            if candidate[-1] != FRAME_EOF:
+                # False SOF inside noise/payload: slide by 1 byte to resynchronize.
+                self.stats.resync_bytes += 1
+                del self._buf[:1]
+                continue
+
+            try:
+                frame = AutoFrame.unpack(candidate)
+            except ValueError:
+                # Delimiters matched (0xAA..0x55) but CRC failed: count CRC error and slide by 1 byte.
+                self.stats.crc_err += 1
+                del self._buf[:1]
+                continue
+
+            del self._buf[:FRAME_SIZE]
+            self.stats.rx_ok += 1
+
+            if self._last_seq is not None and frame.msg_type == MSG_TELEMETRY:
+                delta = (frame.seq_num - self._last_seq) & 0xFFFF
+                if delta > 1:
+                    self.stats.dropped += delta - 1
+            if frame.msg_type == MSG_TELEMETRY:
+                self._last_seq = frame.seq_num
+
+            frames.append(frame)
+
+        return frames
