@@ -98,7 +98,16 @@ def run_serial_monitor(port: str, baud: int, duration_s: float, print_every: int
         print("Streaming continuously (press Ctrl+C to stop and print KPI summary)...")
 
     try:
-        ser = serial.Serial(port=port, baudrate=baud, timeout=0.2)
+        # Disable DTR/RTS before opening so CH343P auto-reset circuit does not hold ESP32-S3 in reset/boot mode.
+        ser = serial.Serial()
+        ser.port = port
+        ser.baudrate = baud
+        ser.timeout = 0.2
+        ser.dtr = False
+        ser.rts = False
+        ser.open()
+        ser.dtr = False
+        ser.rts = False
     except serial.SerialException as exc:
         print(f"[ERR] Could not open {port}: {exc}", file=sys.stderr)
         return 1
