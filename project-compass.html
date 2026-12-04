@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>La Bàn Dự Án & Học Từ Gốc — Automotive Telemetry Gateway</title>
+
+  <!-- TailwindCSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slatebg: '#0b1120',
+            cardbg: '#111827',
+            borderdark: '#1f2937'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Highlight.js CDN (GitHub Dark theme) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/cpp.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+
+  <!-- Mermaid.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+
+  <style>
+    body {
+      background-color: #0b1120;
+      color: #e2e8f0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    pre code.hljs {
+      border-radius: 0.65rem;
+      padding: 1rem !important;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      border: 1px solid #1e293b;
+    }
+    .mermaid svg {
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- TOP HEADER -->
+  <header class="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+    <div class="mx-auto max-w-6xl px-4 py-4">
+      <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/15 text-lg text-cyan-400 ring-1 ring-cyan-500/30">🧭</span>
+            <h1 class="text-lg font-bold tracking-tight text-white md:text-xl">La Bàn Dự Án & Học Từ Gốc</h1>
+          </div>
+          <p class="mt-1 text-xs text-slate-400 md:text-sm">
+            Automotive Telemetry Gateway (2x MKE-K01 ESP32-S3 • FreeRTOS • SPI • UART • Python)
+          </p>
+        </div>
+
+        <!-- Mini progress pills -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5">
+            <span class="text-slate-400">Học kiến thức:</span>
+            <strong id="headerLearnPct" class="ml-1 text-cyan-400">0%</strong>
+          </div>
+          <div class="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5">
+            <span class="text-slate-400">Việc hoàn thành:</span>
+            <strong id="headerStepPct" class="ml-1 text-emerald-400">0%</strong>
+          </div>
+          <button onclick="resetProgress()" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-300 transition hover:border-rose-500/50 hover:text-rose-300" title="Xóa tiến độ đã lưu">
+            ↺ Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- 3 MAIN TABS -->
+      <nav class="mt-4 flex gap-2 overflow-x-auto pb-1">
+        <button data-tab="xray" onclick="switchTab('xray')" class="tab-btn whitespace-nowrap rounded-lg border px-4 py-2 text-sm font-semibold transition">
+          🩺 Tab 1: Hiện trạng dự án (X-Ray)
+        </button>
+        <button data-tab="learn" onclick="switchTab('learn')" class="tab-btn whitespace-nowrap rounded-lg border px-4 py-2 text-sm font-semibold transition">
+          🎓 Tab 2: Học kiến thức gốc từ số 0
+        </button>
+        <button data-tab="next" onclick="switchTab('next')" class="tab-btn whitespace-nowrap rounded-lg border px-4 py-2 text-sm font-semibold transition">
+          🚀 Tab 3: Việc cần làm tiếp (+ Prompt mẫu)
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-4 py-6">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: HIỆN TRẠNG DỰ ÁN (PROJECT X-RAY)                             -->
+    <!-- =================================================================== -->
+    <section id="panel-xray" class="tab-panel active space-y-6">
+
+      <!-- Quick verdict banner -->
+      <div class="rounded-2xl border border-cyan-500/20 bg-gradient-to-r from-cyan-950/40 via-slate-900 to-slate-900 p-5">
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+            <span class="inline-block rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">Chẩn đoán nhanh</span>
+            <h2 class="mt-1.5 text-lg font-bold text-white">Tiến độ phần lõi nhúng: ~40% — Đúng hướng so với đặc tả!</h2>
+            <p class="mt-1 text-sm text-slate-300">
+              Phần khó nhất là đọc cảm biến 50 Hz và truyền gói 32 byte giữa 2 mạch ESP32-S3 qua SPI DMA đã chạy khung ổn.
+              Điểm nghẽn hiện tại: <strong>ESP2 đang ở chế độ in chữ thử nghiệm</strong> nên chưa nối được với Python, và chưa có Bluetooth (BLE), bộ lọc lỗi 2 giây (DTC), giao diện PC.
+            </p>
+          </div>
+          <div class="shrink-0 rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-center">
+            <div class="text-xs text-slate-400">Mạch thực tế trong code</div>
+            <div class="mt-0.5 text-sm font-bold text-emerald-400">MKE-K01 ESP32-S3 (4MB)</div>
+            <div class="mt-0.5 text-[11px] text-slate-400">Đã né GPIO35–37 & ADC2</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mermaid Diagram -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-bold text-white">🗺️ Sơ đồ kết nối thực tế trong code hiện tại</h3>
+            <p class="text-xs text-slate-400">Màu xanh = Đã nối & chạy thật | Màu vàng = Đang ở bản test / làm dở | Màu đỏ nét đứt = Đang đứt hoặc chưa có code</p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-[11px] font-semibold">
+            <span class="rounded-full bg-emerald-500/15 px-2.5 py-1 text-emerald-300 ring-1 ring-emerald-500/30">● Đã nối</span>
+            <span class="rounded-full bg-amber-500/15 px-2.5 py-1 text-amber-300 ring-1 ring-amber-500/30">● Đang dở / Test</span>
+            <span class="rounded-full bg-rose-500/15 px-2.5 py-1 text-rose-300 ring-1 ring-rose-500/30">● Đứt / Chưa có</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-4">
+          <div class="mermaid">
+flowchart LR
+    SEN["Cảm biến thật<br/>MPU6050 + 2 Biến trở + Nút"]
+    ESP1["ESP1 - Động cơ ECU<br/>Đọc 50Hz + Đóng gói 32B + CRC"]
+    ESP2["ESP2 - Trạm Gateway<br/>SPI Master + Check CRC + LED MIL"]
+    PC["PC Host - Python<br/>Mới có protocol.py tự test RAM"]
+    BLE["Điện thoại nRF Connect<br/>Quảng bá Bluetooth 1Hz"]
+
+    SEN -->|"I2C & ADC1 (Đã nối)"| ESP1
+    ESP1 -->|"SPI DMA + DRDY 1 chiều (Đã nối)"| ESP2
+    ESP2 -.->|"SPI MOSI gửi lệnh ngược (Chưa viết)"| ESP1
+    ESP2 -.->|"UART 115200 (Đang bật DEBUG_TEXT_MODE=1)"| PC
+    ESP1 -.->|"BLE Advertising (Chưa có code)"| BLE
+
+    classDef done fill:#064e3b,stroke:#10b981,color:#ecfdf5,stroke-width:2px;
+    classDef partial fill:#78350f,stroke:#f59e0b,color:#fffbeb,stroke-width:2px;
+    classDef missing fill:#4c0519,stroke:#f43f5e,color:#fff1f2,stroke-width:2px,stroke-dasharray: 5 5;
+
+    class SEN,ESP1 done;
+    class ESP2 partial;
+    class PC,BLE missing;
+          </div>
+        </div>
+      </div>
+
+      <!-- 3-Column Feature Classification -->
+      <div class="grid gap-4 md:grid-cols-3">
+        <!-- Column 1: Done -->
+        <div class="rounded-2xl border border-emerald-500/25 bg-slate-900/80 p-5">
+          <div class="mb-3 flex items-center gap-2">
+            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">✓</span>
+            <h3 class="font-bold text-emerald-300">Đã làm được</h3>
+          </div>
+          <ul class="space-y-2.5 text-sm text-slate-300">
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Khuôn gói tin 32 byte + CRC-16:</strong> Khớp 1-1 giữa C (<code class="text-cyan-300">protocol.h</code>) và Python (<code class="text-cyan-300">protocol.py</code>).
+            </li>
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Đọc cảm biến 50 Hz (ESP1):</strong> Đọc đủ gia tốc MPU6050, 2 biến trở RPM/Nhiệt độ, nút bấm lỗi bằng <code class="text-cyan-300">vTaskDelayUntil</code>.
+            </li>
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Truyền SPI 1 chiều ESP1 → ESP2:</strong> ESP1 dùng SPI Slave DMA kéo chân <code class="text-cyan-300">DRDY</code>; ESP2 bắt ngắt đọc về và kiểm tra CRC-16.
+            </li>
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Sửa lỗi phần cứng MKE-K01:</strong> Đã ép Flash 4MB và tắt USB CDC để cổng UART CH343P hoạt động chuẩn.
+            </li>
+          </ul>
+        </div>
+
+        <!-- Column 2: Partial / Needs Fix -->
+        <div class="rounded-2xl border border-amber-500/25 bg-slate-900/80 p-5">
+          <div class="mb-3 flex items-center gap-2">
+            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">⚠</span>
+            <h3 class="font-bold text-amber-300">Đang dở / Cần sửa</h3>
+          </div>
+          <ul class="space-y-2.5 text-sm text-slate-300">
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Cầu nối ESP2 → PC bị ngắt:</strong> ESP2 đang bật <code class="text-amber-300">DEBUG_TEXT_MODE = 1</code> (in chữ cho người xem) thay vì gửi 32 byte nhị phân cho Python.
+            </li>
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Chiều gửi lệnh ngược (PC → ESP1):</strong> Đã cấp phát sẵn <code class="text-amber-300">tx_buf</code> / <code class="text-amber-300">rx_buf</code> nhưng đang gửi toàn số 0 và bỏ qua.
+            </li>
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Bắt lỗi DTC mới làm 1 phần:</strong> ESP2 mới phát hiện timeout 1s (<code class="text-amber-300">U0100</code>) để in log, chưa có bộ lọc chống nhiễu 2 giây cho <code class="text-amber-300">P0118/P0219/C0035</code>.
+            </li>
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Nút bơm lỗi (ESP1):</strong> Mới giả lập quá nhiệt 120°C, chưa có chế độ cố tình làm sai 1 bit CRC để test Gateway.
+            </li>
+          </ul>
+        </div>
+
+        <!-- Column 3: Missing -->
+        <div class="rounded-2xl border border-rose-500/25 bg-slate-900/80 p-5">
+          <div class="mb-3 flex items-center gap-2">
+            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400">✕</span>
+            <h3 class="font-bold text-rose-300">Còn thiếu</h3>
+          </div>
+          <ul class="space-y-2.5 text-sm text-slate-300">
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Code đọc USB (PySerial) trên PC:</strong> Chưa có file đọc cổng COM thật và tự tìm đầu/đuôi khung <code class="text-rose-300">0xAA..0x55</code>.
+            </li>
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Bluetooth BLE Advertising 1 Hz (F03):</strong> Chưa tích hợp NimBLE trên ESP1 để điện thoại quét bằng app <em>nRF Connect</em>.
+            </li>
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Dashboard Python + SQLite/CSV (F07, F08):</strong> Chưa có giao diện đồng hồ, biểu đồ trực tiếp, nút Clear DTC / đổi tần số và lưu lịch sử.
+            </li>
+            <li class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <strong class="text-white">Tính năng nâng cao P2 (nếu kịp):</strong> Lưu lỗi vào Flash NVS trên ESP2 (mất điện không quên) và script test tự động Pytest.
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Folder Map -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+        <h3 class="mb-1 text-base font-bold text-white">📂 Bản đồ thư mục (Giải thích đúng 1 câu đời thường)</h3>
+        <p class="mb-4 text-xs text-slate-400">Nhìn vào đây để biết mỗi file trong dự án đang đóng vai gì, không cần đoán mò.</p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead>
+              <tr class="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+                <th class="py-2.5 pr-4">File trong thư mục</th>
+                <th class="py-2.5 pr-4">Vai trò (nói bằng ngôn ngữ đời thường)</th>
+                <th class="py-2.5">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70 text-slate-300">
+              <tr>
+                <td class="py-3 pr-4 font-mono text-xs text-cyan-300">common/protocol.h</td>
+                <td class="py-3 pr-4">Giống như <strong>cái khuôn đóng hộp hàng đúng 32 ô</strong> và con tem chống hàng giả (CRC-16) mà cả 2 mạch ESP1 & ESP2 phải dùng chung.</td>
+                <td class="py-3"><span class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">Đã xong</span></td>
+              </tr>
+              <tr>
+                <td class="py-3 pr-4 font-mono text-xs text-cyan-300">esp1_ecu/src/main.cpp</td>
+                <td class="py-3 pr-4">Là <strong>nhân viên kho đứng ở động cơ</strong>: cứ 20ms lại đo cảm biến, nhét vào hộp 32 ô rồi giơ tay gọi ESP2 tới lấy.</td>
+                <td class="py-3"><span class="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">Thiếu BLE & nhận lệnh</span></td>
+              </tr>
+              <tr>
+                <td class="py-3 pr-4 font-mono text-xs text-cyan-300">esp2_gateway/src/main.cpp</td>
+                <td class="py-3 pr-4">Là <strong>bác bảo vệ cổng trung tâm</strong>: lấy hộp hàng từ ESP1, soi tem xem có rách không, bật đèn đỏ nếu có lỗi rồi chuyển lên máy tính.</td>
+                <td class="py-3"><span class="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">Đang ở chế độ test chữ</span></td>
+              </tr>
+              <tr>
+                <td class="py-3 pr-4 font-mono text-xs text-cyan-300">pc_host/protocol.py</td>
+                <td class="py-3 pr-4">Là <strong>người phiên dịch trên máy tính</strong> giúp mở hộp 32 byte thành số RPM, nhiệt độ, nhưng hiện mới ngồi tập mở hộp giả chứ chưa nối dây USB.</td>
+                <td class="py-3"><span class="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">Mới là bản test</span></td>
+              </tr>
+              <tr>
+                <td class="py-3 pr-4 font-mono text-xs text-cyan-300">esp1 & esp2/platformio.ini</td>
+                <td class="py-3 pr-4">Là <strong>tờ giấy khai sinh phần cứng</strong> báo cho trình biên dịch biết mạch của bạn chỉ có 4MB Flash và dùng cổng USB CH343P.</td>
+                <td class="py-3"><span class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">Đã chuẩn</span></td>
+              </tr>
+              <tr>
+                <td class="py-3 pr-4 font-mono text-xs text-slate-400">thong_tin_do_an.md</td>
+                <td class="py-3 pr-4">Là <strong>bản thiết kế gốc (đề bài)</strong> liệt kê toàn bộ yêu cầu F01–F11 và tiêu chí chấm điểm của đồ án.</td>
+                <td class="py-3"><span class="rounded-full bg-slate-700 px-2.5 py-0.5 text-xs font-semibold text-slate-300">Tài liệu tham khảo</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: HỌC KIẾN THỨC GỐC TỪ CON SỐ 0 (ELI5)                         -->
+    <!-- =================================================================== -->
+    <section id="panel-learn" class="tab-panel space-y-6">
+      <!-- Progress bar -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white">🧠 Tiến độ làm chủ kiến thức gốc</h2>
+            <p class="text-xs text-slate-400">Đọc ví dụ đời thực → Nhìn đoạn code thật trong repo của bạn → Làm câu hỏi 10 giây → Bấm "Đã hiểu".</p>
+          </div>
+          <div class="text-right">
+            <span id="learnCountLabel" class="text-sm font-bold text-cyan-400">0 / 5 khái niệm</span>
+          </div>
+        </div>
+        <div class="mt-3 h-3 w-full overflow-hidden rounded-full bg-slate-800">
+          <div id="learnProgressBar" class="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Concepts injected by JS -->
+      <div id="conceptsContainer" class="space-y-5"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: VIỆC CẦN LÀM TIẾP (CHECKLIST + PROMPT MẪU)                   -->
+    <!-- =================================================================== -->
+    <section id="panel-next" class="tab-panel space-y-6">
+      <!-- Checklist progress -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white">🚀 Lộ trình hoàn thiện sản phẩm (Từ sửa phần dở → Làm phần thiếu)</h2>
+            <p class="text-xs text-slate-400">Làm đúng từng bước một. Mỗi bước có sẵn nút <strong>Copy Prompt</strong> chuẩn kỹ thuật để bạn dán cho AI agent code chính xác, không bị rối.</p>
+          </div>
+          <span id="stepCountLabel" class="text-sm font-bold text-emerald-400">0 / 6 bước</span>
+        </div>
+        <div class="mt-3 h-3 w-full overflow-hidden rounded-full bg-slate-800">
+          <div id="stepProgressBar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Steps injected by JS -->
+      <div id="stepsContainer" class="space-y-4"></div>
+    </section>
+
+  </main>
+
+  <!-- Toast notification -->
+  <div id="toast" class="pointer-events-none fixed bottom-5 right-5 z-50 translate-y-4 rounded-xl border border-cyan-500/30 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-cyan-200 opacity-0 shadow-2xl transition-all duration-200"></div>
+
+  <script>
+    const COMPASS_STORAGE_KEY = 'automotive_project_compass_v1';
+
+    // ==================== DATA: TAB 2 (ELI5 CONCEPTS) ====================
+    const CONCEPTS = [
+      {
+        id: 'c_freertos',
+        badge: 'Khái niệm 1 • Đa nhiệm',
+        title: 'FreeRTOS Task & Queue (Làm nhiều việc cùng lúc mà không giẫm chân nhau)',
+        analogy: 'Hãy tưởng tượng một quán phở chỉ có 1 người làm tất cả (kiểu hàm loop() + delay() thông thường): lúc đang múc nước dùng thì không bưng tô ra bàn được, khách chờ lâu sẽ trễ giờ. FreeRTOS chia việc cho 2 nhân viên riêng (2 Task chạy trên 2 nhân của chip ESP32-S3): Nhân viên 1 chuyên múc phở đúng 20ms/tô (vTaskDelayUntil), đặt lên quầy chuyển đồ (Queue). Nhân viên 2 chuyên lấy tô từ quầy giao cho khách (SPI). Nhờ có cái quầy Queue ở giữa, 2 người không bao giờ đụng tay nhau.',
+        jargon: [
+          ['Task (Tác vụ)', 'Một vòng lặp chạy độc lập giống như 1 nhân viên đảm nhận 1 công việc riêng.'],
+          ['Queue (Hàng đợi)', 'Cái khay trung gian giúp truyền dữ liệu an toàn từ Task này sang Task kia.'],
+          ['vTaskDelayUntil', 'Đồng hồ báo thức chuẩn xác giúp lặp lại đúng 20ms (50 lần/giây) mà không bị trôi giờ.']
+        ],
+        fileRef: 'esp1_ecu/src/main.cpp (dòng 63–97 & 159–161)',
+        lang: 'cpp',
+        code: `// Task 1 ghim trên Core 1: đọc cảm biến đều đặn đúng 50 Hz
+xTelemetryQueue = xQueueCreate(1, sizeof(auto_frame_t));
+xTaskCreatePinnedToCore(vSensorTask,   "SensorTask",   4096, nullptr, 3, nullptr, 1);
+xTaskCreatePinnedToCore(vSpiSlaveTask, "SpiSlaveTask", 4096, nullptr, 2, nullptr, 0);
+
+// Trong vSensorTask: luôn ghi đè mẫu mới nhất vào hàng đợi 1 ô
+vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(period_ms));
+xQueueOverwrite(xTelemetryQueue, &frame);`,
+        quiz: {
+          q: 'Trong esp1_ecu/src/main.cpp, tại sao ta dùng Queue làm trung gian giữa vSensorTask và vSpiSlaveTask?',
+          options: [
+            'Để tiết kiệm pin cho cảm biến MPU6050',
+            'Để 2 Task truyền dữ liệu an toàn cho nhau, không bị tranh chấp/ghi đè lỗi (Race Condition)',
+            'Vì chip ESP32-S3 không cho phép khai báo biến thường'
+          ],
+          correct: 1,
+          explain: 'Chính xác! Queue hoạt động như quầy chuyển đồ an toàn giữa 2 nhân CPU.'
+        }
+      },
+      {
+        id: 'c_frame',
+        badge: 'Khái niệm 2 • Giao thức nhị phân',
+        title: 'Binary Frame 32 byte & Struct Packed (Hộp hàng kín không thừa khoảng trống)',
+        analogy: 'Nếu gửi chữ kiểu "RPM=3500, Temp=95.5" thì rất dài và máy tính phải ngồi tách từng dấu phẩy rất chậm. Thay vào đó, 2 bên thống nhất dùng 1 chiếc hộp gỗ đúng 32 ngăn cố định: ngăn 0 luôn là dấu mở hộp (0xAA), ngăn 8–9 luôn là RPM, ngăn 31 luôn là dấu đóng hộp (0x55). Bình thường trình biên dịch C hay tự nhét thêm "xốp lót" (Struct Padding) làm hộp phình ra 34–36 ngăn; gắn từ khóa __attribute__((packed)) là lệnh cấm nhét xốp để hộp khít đúng 32 byte!',
+        jargon: [
+          ['Struct Padding (Đệm bộ nhớ)', 'Các byte trống mà trình biên dịch C tự chèn thêm để CPU đọc nhanh hơn.'],
+          ['Little-Endian (dấu < ở Python)', 'Quy ước xếp byte nhỏ đứng trước byte lớn, giống nhau trên cả ESP32 và PC.'],
+          ['static_assert', 'Còi báo động ngay lúc bấm Build: nếu ai sửa struct lệch khỏi 32 byte sẽ báo lỗi liền.']
+        ],
+        fileRef: 'common/protocol.h (dòng 33–51) ↔ pc_host/protocol.py (dòng 11)',
+        lang: 'cpp',
+        code: `typedef struct __attribute__((packed)) {
+    uint8_t  sof;           // Byte 0:      0xAA (Dấu mở hộp)
+    uint8_t  msg_type;      // Byte 1:      Loại gói tin
+    uint16_t seq_num;       // Byte 2..3:   Số thứ tự gói (để biết có rơi gói không)
+    ...
+    uint16_t crc16;         // Byte 29..30: Tem niêm phong chống lỗi
+    uint8_t  eof;           // Byte 31:     0x55 (Dấu đóng hộp)
+} auto_frame_t;
+
+static_assert(sizeof(auto_frame_t) == 32, "Phai dung 32 bytes!");`,
+        quiz: {
+          q: 'Điều gì xảy ra nếu ta quên viết __attribute__((packed)) cho auto_frame_t?',
+          options: [
+            'Trình biên dịch có thể chèn byte trống (padding) làm sai kích thước 32 byte, Python giải mã ra số rác',
+            'Mạch ESP32-S3 sẽ bị cháy nguồn 3.3V',
+            'Không ảnh hưởng gì cả, chỉ tốn thêm 1 dòng code'
+          ],
+          correct: 0,
+          explain: 'Chuẩn luôn! Bỏ packed sẽ làm lệch vị trí các trường giữa C và Python.'
+        }
+      },
+      {
+        id: 'c_crc',
+        badge: 'Khái niệm 3 • Chống nhiễu dữ liệu',
+        title: 'CRC-16/CCITT-FALSE (Con tem niêm phong chống sai dữ liệu)',
+        analogy: 'Khi gửi một tờ hóa đơn đi xa, sợ dọc đường bị nhòe mực làm số 100 biến thành 900. Trước khi gửi, người gửi bấm máy tính một phép toán đặc biệt trên 29 dòng đầu của tờ hóa đơn để ra 1 con số kiểm tra (CRC) rồi dán vào cuối trang. Người nhận (ESP2) tự bấm lại đúng phép toán đó: nếu số khớp nhau → tờ giấy nguyên vẹn 100%; nếu lệch dù chỉ 1 nét mực (1 bit) → vứt bỏ gói tin hỏng ngay, không hiển thị số rác lên màn hình!',
+        jargon: [
+          ['CRC-16 (Cyclic Redundancy Check)', 'Mã kiểm tra dư vòng dài 16 bit (2 byte) dùng phép chia đa thức nhị phân.'],
+          ['29 byte đầu', 'Byte 0 đến byte 28 của gói tin (không tính chính 2 byte CRC và 1 byte EOF ở cuối).']
+        ],
+        fileRef: 'esp2_gateway/src/main.cpp (dòng 47–59)',
+        lang: 'cpp',
+        code: `// ESP2 tự tính lại tem CRC trên 29 byte đầu vừa nhận được
+uint16_t calc_crc = calc_crc16_ccitt(rx_buf, 29);
+
+// Chỉ chấp nhận khi đúng dấu mở (0xAA), dấu đóng (0x55) và khớp tem CRC!
+if (frame.sof == FRAME_SOF && frame.eof == FRAME_EOF && frame.crc16 == calc_crc) {
+    ok_cnt++;
+    xQueueSend(xUartTxQueue, &frame, 0); // Hợp lệ -> đẩy lên PC
+} else {
+    crc_err_cnt++; // Bắt được gói lỗi -> chặn lại!
+}`,
+        quiz: {
+          q: 'Vì sao hàm calc_crc16_ccitt(rx_buf, 29) chỉ tính trên 29 byte mà không tính cả 32 byte?',
+          options: [
+            'Vì 3 byte cuối (byte 29..31) chính là nơi chứa mã CRC và dấu kết thúc EOF, không thuộc phần dữ liệu cần bảo vệ',
+            'Vì ESP32 chỉ tính tối đa được 29 byte',
+            'Vì 3 byte cuối luôn bằng 0'
+          ],
+          correct: 0,
+          explain: 'Đúng bản chất! Ta tính CRC trên dữ liệu (0..28) rồi so sánh với giá trị đã lưu ở byte 29..30.'
+        }
+      },
+      {
+        id: 'c_spi_drdy',
+        badge: 'Khái niệm 4 • Giao tiếp 2 mạch',
+        title: 'SPI Master–Slave DMA + Dây DRDY (Cơ chế "giơ tay gõ cửa")',
+        analogy: 'Trong giao tiếp SPI, chỉ có "Sếp" (Master - ESP2) mới có quyền đánh trống nhịp (xung Clock) để chuyển hàng; "Nhân viên" (Slave - ESP1) không tự đẩy hàng sang được. Vậy làm sao Sếp biết lúc nào Nhân viên đóng hàng xong? Nhân viên sẽ kéo một sợi dây riêng tên là DRDY (Data Ready) lên mức CAO như kiểu "giơ tay báo cáo". Vừa thấy tay giơ lên, Sếp lập tức gõ cửa (kéo CS xuống) và lấy đúng 32 byte về nhờ xe đẩy tự động (DMA) mà không tốn sức CPU.',
+        jargon: [
+          ['DMA (Direct Memory Access)', 'Cơ chế chuyển thẳng dữ liệu giữa bộ nhớ RAM và dây SPI mà không bắt CPU ngồi canh từng byte.'],
+          ['DRDY (Data Ready)', 'Dây tín hiệu báo hiệu (GPIO14) giúp ESP1 gọi ESP2 qua đọc đúng lúc.'],
+          ['Semaphore FromISR', 'Cái chuông nhỏ trong hàm ngắt (ISR) dùng để đánh thức Task xử lý SPI, tránh làm treo chip.']
+        ],
+        fileRef: 'esp2_gateway/src/main.cpp (dòng 21–42)',
+        lang: 'cpp',
+        code: `// Hàm ngắt (ISR): thấy chân DRDY nhảy lên HIGH thì bấm chuông đánh thức Task
+static void IRAM_ATTR onDrdyRising() {
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+    xSemaphoreGiveFromISR(xDrdySem, &xHigherPriorityTaskWoken);
+    if (xHigherPriorityTaskWoken) portYIELD_FROM_ISR();
+}
+
+// Trong vSpiMasterTask: chờ tối đa 1000ms, nếu không thấy DRDY -> báo mất kết nối U0100!
+if (xSemaphoreTake(xDrdySem, pdMS_TO_TICKS(1000)) == pdTRUE) {
+    digitalWrite(PIN_SPI_CS, LOW);
+    spiMaster.transferBytes(tx_buf, rx_buf, FRAME_SIZE);
+    digitalWrite(PIN_SPI_CS, HIGH);
+}`,
+        quiz: {
+          q: 'Nếu dây DRDY (GPIO14) giữa ESP1 và ESP2 bị rút ra quá 1 giây, ESP2 sẽ phát hiện ra điều gì?',
+          options: [
+            'ESP2 sẽ tự động tắt nguồn',
+            'xSemaphoreTake hết giờ (timeout 1000ms) -> ESP2 biết đã mất kết nối ECU (lỗi U0100) và bật đèn MIL',
+            'ESP2 vẫn nhận được dữ liệu bình thường'
+          ],
+          correct: 1,
+          explain: 'Rất tốt! Đây chính là cơ chế phát hiện lỗi U0100 (Lost Communication with ECU).'
+        }
+      },
+      {
+        id: 'c_dtc',
+        badge: 'Khái niệm 5 • Chẩn đoán ô tô (Sắp hoàn thiện)',
+        title: 'DTC State Machine & Debounce 2 giây (Chống báo lỗi giả)',
+        analogy: 'Tưởng tượng cảm biến nhiệt độ nước làm mát xe bỗng nhảy vọt lên 110°C đúng 0.2 giây do nhiễu điện rồi trở lại 85°C. Nếu xe báo hỏng động cơ ngay thì tài xế sẽ hoảng loạn oan! Vì vậy ô tô dùng "luật đếm 2 giây" (Debounce): khi quá ngưỡng, hệ thống chuyển sang trạng thái NGHI NGỜ (PENDING) và bấm đồng hồ; phải vượt ngưỡng liên tục đủ 2 giây mới CHỐT LỖI (CONFIRMED), bật đèn đỏ MIL và giữ nguyên đèn đó cho tới khi thợ sửa xe bấm nút xóa lỗi (Clear DTC).',
+        jargon: [
+          ['DTC (Diagnostic Trouble Code)', 'Mã lỗi chuẩn ô tô: P0118 (Quá nhiệt), P0219 (Quá vòng tua), C0035 (Sốc mạnh), U0100 (Mất kết nối).'],
+          ['Debounce (Chống nhiễu thời gian)', 'Yêu cầu điều kiện lỗi duy trì liên tục một khoảng thời gian (2s) trước khi xác nhận.'],
+          ['LED MIL (Check Engine)', 'Đèn đỏ trên GPIO16 của ESP2 báo hiệu xe đang có lỗi cần kiểm tra.']
+        ],
+        fileRef: 'common/protocol.h (dòng 26–29) — Logic 2s sẽ viết vào esp2_gateway/src/main.cpp',
+        lang: 'cpp',
+        code: `// 4 mã lỗi chuẩn đã định nghĩa sẵn trong common/protocol.h:
+#define DTC_BIT_P0118  (1U << 0)  // Quá nhiệt nước (> 105.0 C liên tục >= 2s)
+#define DTC_BIT_P0219  (1U << 1)  // Quá vòng tua   (> 6500 RPM liên tục >= 2s)
+#define DTC_BIT_C0035  (1U << 2)  // Va chạm mạnh   (|Accel| > 2.5g -> báo ngay)
+#define DTC_BIT_U0100  (1U << 3)  // Mất kết nối ECU (Quá 1000ms không có DRDY)`,
+        quiz: {
+          q: 'Nếu bạn vặn biến trở nhiệt độ lên 115°C trong đúng 1 giây rồi vặn xuống 80°C ngay, hệ thống đúng chuẩn phải phản ứng thế nào?',
+          options: [
+            'Bật ngay mã lỗi P0118 và sáng đèn MIL',
+            'KHÔNG chốt lỗi P0118 vì chưa đủ thời gian chống nhiễu Debounce 2 giây',
+            'Tự động khởi động lại ESP1'
+          ],
+          correct: 1,
+          explain: 'Chính xác 100%! Đây cũng là kịch bản kiểm thử TC-02 trong tài liệu đồ án của bạn.'
+        }
+      }
+    ];
+
+    // ==================== DATA: TAB 3 (NEXT STEPS + PROMPTS) ====================
+    const NEXT_STEPS = [
+      {
+        id: 'step_1',
+        priority: 'BƯỚC 1 • ƯU TIÊN CAO NHẤT',
+        tag: 'Nối phần đang đứt (T1.5 + T2.2 + T2.3)',
+        title: 'Thông tuyến 1 chiều: ESP1 → ESP2 → PC Python (PySerial)',
+        why: 'Hiện tại ESP2 đang in text (DEBUG_TEXT_MODE = 1) và PC chưa có file đọc cổng COM. Làm bước này trước để thấy dữ liệu thật nhảy lên máy tính và đo tỷ lệ mất gói < 0.5%.',
+        prompt: `Hãy giúp tôi hoàn thiện luồng truyền 1 chiều End-to-End từ ESP2 sang PC Python:
+1. Trong file esp2_gateway/src/main.cpp: giữ nguyên logic SPI Master + CRC, đổi #define DEBUG_TEXT_MODE thành 0 để ESP2 xuất khung nhị phân 32 byte qua Serial.write().
+2. Tạo file mới pc_host/serial_monitor.py sử dụng pyserial và import AutoFrame từ pc_host/protocol.py:
+   - Cho phép truyền tên cổng COM (vd: python serial_monitor.py COM5).
+   - Cài đặt bộ đệm trượt (stream resync) tìm byte đầu 0xAA, kiểm tra đủ 32 byte, byte cuối 0x55 và khớp CRC-16; nếu sai thì bỏ byte 0xAA đó và trượt tiếp để tự đồng bộ lại.
+   - In thông số RPM, Coolant Temp, Accel (X,Y,Z), DTC bitmask ra màn hình và tự động thống kê số gói OK, số gói mất (dựa vào seq_num nhảy cóc), và tỷ lệ mất gói (%).`
+      },
+      {
+        id: 'step_2',
+        priority: 'BƯỚC 2 • LÕI CHẤM ĐIỂM P0',
+        tag: 'Logic bắt lỗi chuẩn ô tô (T3.1)',
+        title: 'Viết bộ máy trạng thái DTC State Machine + Debounce 2 giây trên ESP2',
+        why: 'Đáp ứng chức năng bắt buộc F05 và kịch bản test TC-02, TC-03: lọc nhiễu 2 giây cho P0118/P0219, bắt sốc ngay cho C0035, và tự tạo gói báo lỗi U0100 gửi lên PC khi rút dây ESP1.',
+        prompt: `Hãy nâng cấp file esp2_gateway/src/main.cpp để bổ sung DTC State Machine đúng đặc tả F05:
+- Thêm bộ đếm Debounce 2000ms (NORMAL -> PENDING -> CONFIRMED) cho:
+  + P0118: coolant_c_x10 > 1050 (> 105.0 C) liên tục >= 2000ms.
+  + P0219: rpm > 6500 liên tục >= 2000ms.
+- C0035: kích hoạt ngay khi độ lớn gia tốc sqrt(ax^2 + ay^2 + az^2) > 2500 mg (2.5g).
+- U0100: khi xSemaphoreTake(xDrdySem, 1000ms) bị timeout, bật bit DTC_BIT_U0100, bật LED MIL, và tự đóng gói 1 khung MSG_DTC_EVENT đẩy vào xUartTxQueue gửi lên PC.
+- Chốt lỗi (Latching): khi đã CONFIRMED thì giữ nguyên bit trong g_active_dtc và giữ đèn LED MIL sáng cho đến khi nhận lệnh Clear DTC. Ghi g_active_dtc vào trường dtc_bitmask trước khi đẩy frame lên PC.`
+      },
+      {
+        id: 'step_3',
+        priority: 'BƯỚC 3 • LÕI CHẤM ĐIỂM P0',
+        tag: 'Điều khiển 2 chiều Full-Duplex (T3.2 + T3.3)',
+        title: 'Truyền lệnh 2 chiều PC → ESP2 → ESP1 (Clear DTC & Set Rate) + Bơm lỗi CRC',
+        why: 'Hoàn thiện F04 & F09: tận dụng đường SPI MOSI đang bỏ trống để PC bấm xóa lỗi (tắt đèn MIL < 200ms) và đổi tốc độ lấy mẫu 10/20/50 Hz ngay lập tức.',
+        prompt: `Hãy triển khai điều khiển 2 chiều Full-Duplex (PC <-> ESP2 <-> ESP1) và Fault Injection CRC:
+1. Trên esp2_gateway/src/main.cpp:
+   - Thêm FreeRTOS Task vUartRxTask đọc khung lệnh 32 byte từ UART0 (tách khung 0xAA..0x55 + kiểm tra CRC-16).
+   - Nếu nhận MSG_CMD_CLEAR: xóa g_active_dtc, tắt LED MIL ngay lập tức và chuyển tiếp lệnh xuống hàng đợi lệnh SPI.
+   - Nếu nhận MSG_CMD_SETRATE (sample_rate = 10, 20 hoặc 50): đưa khung lệnh vào hàng đợi lệnh SPI để vSpiMasterTask nạp vào tx_buf (đường MOSI) ở chu kỳ SPI kế tiếp.
+2. Trên esp1_ecu/src/main.cpp:
+   - Trong vSpiSlaveTask, sau khi spi_slave_transmit() thành công, kiểm tra rx_buf: nếu hợp lệ (0xAA, 0x55, đúng CRC) và là MSG_CMD_SETRATE (10/20/50 Hz) thì cập nhật g_sample_rate_hz.
+   - Bổ sung chế độ bơm lỗi CRC (ví dụ nhấn giữ nút GPIO15 hoặc nhận MSG_CMD_INJECT) sẽ cố tình đảo 1 bit trong frame.crc16 để kiểm chứng Gateway chặn 100% gói hỏng.
+   - Đồng thời thay digitalWrite() trong spi_post_setup_cb / spi_post_trans_cb bằng gpio_set_level() cho an toàn IRAM ISR.`
+      },
+      {
+        id: 'step_4',
+        priority: 'BƯỚC 4 • LÕI CHẤM ĐIỂM P0',
+        tag: 'Quảng bá không dây (T2.4)',
+        title: 'Thêm BLE Advertising 1 Hz (ADV_NONCONN_IND) trên ESP1',
+        why: 'Hoàn thiện chức năng bắt buộc F03 và TC-05 để khi bảo vệ đồ án, bạn mở app nRF Connect trên điện thoại là quét thấy ngay RPM, Nhiệt độ và cờ lỗi từ ESP1.',
+        prompt: `Hãy bổ sung chức năng BLE Advertising 1 Hz (không kết nối - ADV_NONCONN_IND) cho esp1_ecu:
+1. Thêm thư viện NimBLE-Arduino (nhẹ RAM) vào esp1_ecu/platformio.ini (giữ nguyên cấu hình Flash 4MB và CH343P).
+2. Trong esp1_ecu/src/main.cpp:
+   - Tạo thêm 1 FreeRTOS Task vBleAdvTask (ưu tiên 1, stack 4096) chạy mỗi 1000ms.
+   - Đọc bản sao mới nhất của RPM, coolant_c_x10, dtc_bitmask (bảo vệ bằng biến nguyên tử hoặc mutex nhẹ, không tranh chấp với vSensorTask).
+   - Cập nhật Manufacturer Specific Data trong gói BLE Advertising (tên thiết bị "AUTO-ECU-S3") ở chế độ non-connectable (ADV_NONCONN_IND) để app nRF Connect quét và đọc được ngay mà không làm gián đoạn SPI DMA.`
+      },
+      {
+        id: 'step_5',
+        priority: 'BƯỚC 5 • TẠO ĐIỂM CỘNG P1',
+        tag: 'Giao diện & Lưu trữ (T3.4)',
+        title: 'Dựng Dashboard Python (CustomTkinter/PyQt6) + Lưu SQLite & Xuất CSV',
+        why: 'Hoàn thiện F07 & F08: biến dữ liệu dòng lệnh thành bảng đồng hồ ô tô trực quan có biểu đồ live, bảng mã lỗi DTC, nút Clear DTC / Set Rate và nút xuất CSV cho báo cáo.',
+        prompt: `Hãy tạo ứng dụng Dashboard hoàn chỉnh trong thư mục pc_host/ (dùng CustomTkinter hoặc PyQt6 + Matplotlib + sqlite3) kế thừa pc_host/protocol.py:
+- Chạy luồng SerialWorker riêng (threading) để giao diện không bao giờ bị đơ khi nhận 50 gói/giây.
+- Giao diện gồm:
+  1. Chọn cổng COM, nút Kết nối/Ngắt kết nối, đèn trạng thái & bộ đếm gói OK / CRC Err / Packet Loss (%).
+  2. Hiển thị live: RPM, Coolant Temp (°C), Gia tốc 3 trục (g), đèn MIL giả lập.
+  3. Biểu đồ thời gian thực (RPM & Temp).
+  4. Bảng Active DTC (P0118, P0219, C0035, U0100), nút "Clear All DTC", radio chọn tần số 10/20/50 Hz + nút "Apply".
+  5. Tự động lưu dữ liệu vào host_db.sqlite (2 bảng telemetry_logs và dtc_history theo đúng schema trong thong_tin_do_an.md, commit theo lô mỗi 1 giây) và nút "Export CSV".`
+      },
+      {
+        id: 'step_6',
+        priority: 'BƯỚC 6 • CHỐT HẠ & BẢO VỆ',
+        tag: 'Kiểm thử KPI & Đóng gói (T4.1–T4.3)',
+        title: 'Chạy 5 kịch bản kiểm thử (TC-01..TC-05), đo KPI & quay video dự phòng',
+        why: 'Lấy số liệu thực đo điền vào báo cáo Chương 5, đảm bảo mạch chạy bền 30 phút không bị Watchdog reset, và có video nét phòng rủi ro lỏng dây lúc bảo vệ.',
+        prompt: `Hãy tạo script kiểm thử tự động pc_host/test_kpi.py giúp tôi đo và in báo cáo KPI cho 5 kịch bản TC-01 đến TC-05 trong thong_tin_do_an.md:
+- Đo tổng số gói nhận trong thời gian cấu hình (vd: 60s hoặc 300s ở 50Hz), tính Packet Loss (%) dựa vào seq_num và tỷ lệ lỗi CRC.
+- Đo Round-Trip Latency (ms) khi gửi lệnh MSG_CMD_SETRATE và MSG_CMD_CLEAR rồi đo thời gian tới khi nhận gói phản hồi đã cập nhật từ ESP2.
+- Xuất bảng kết quả dạng Markdown để tôi dán thẳng vào báo cáo đồ án.`
+      }
+    ];
+
+    // ==================== STATE MANAGEMENT ====================
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(COMPASS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            understood: parsed.understood || {},
+            quizAnswered: parsed.quizAnswered || {},
+            stepsDone: parsed.stepsDone || {},
+            activeTab: parsed.activeTab || 'xray'
+          };
+        }
+      } catch (e) {}
+      return { understood: {}, quizAnswered: {}, stepsDone: {}, activeTab: 'xray' };
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      localStorage.setItem(COMPASS_STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0', 'translate-y-4');
+      t.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        t.classList.add('opacity-0', 'translate-y-4');
+        t.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      saveState();
+
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      const activePanel = document.getElementById('panel-' + tabId);
+      if (activePanel) activePanel.classList.add('active');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tabId;
+        btn.className = isActive
+          ? 'tab-btn whitespace-nowrap rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-4 py-2 text-sm font-semibold text-cyan-200 transition'
+          : 'tab-btn whitespace-nowrap rounded-lg border border-slate-800 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-400 hover:border-slate-700 hover:text-slate-200 transition';
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ==================== RENDER TAB 2 (ELI5) ====================
+    function renderConcepts() {
+      const container = document.getElementById('conceptsContainer');
+      const total = CONCEPTS.length;
+      const done = CONCEPTS.filter(c => state.understood[c.id]).length;
+      const pct = Math.round((done / total) * 100);
+
+      document.getElementById('learnCountLabel').textContent = `${done} / ${total} khái niệm`;
+      document.getElementById('learnProgressBar').style.width = pct + '%';
+      document.getElementById('headerLearnPct').textContent = pct + '%';
+
+      container.innerHTML = CONCEPTS.map(c => {
+        const isDone = !!state.understood[c.id];
+        const picked = state.quizAnswered[c.id];
+        const hasPicked = typeof picked === 'number';
+        const isCorrect = picked === c.quiz.correct;
+
+        return `
+          <article class="rounded-2xl border ${isDone ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-slate-800 bg-slate-900/80'} p-5 transition">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <span class="inline-block rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">${escapeHtml(c.badge)}</span>
+                <h3 class="mt-1.5 text-base font-bold text-white md:text-lg">${escapeHtml(c.title)}</h3>
+              </div>
+              <button onclick="toggleUnderstood('${c.id}')" class="shrink-0 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                isDone
+                  ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                  : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200'
+              }">
+                ${isDone ? '✅ Đã hiểu' : '⬜ Chưa hiểu — Bấm khi xong'}
+              </button>
+            </div>
+
+            <!-- Real world analogy -->
+            <div class="mt-4 rounded-xl border border-indigo-500/20 bg-indigo-950/25 p-4">
+              <div class="text-xs font-bold uppercase tracking-wider text-indigo-300">💡 Ví dụ đời thực (Dễ hiểu nhất)</div>
+              <p class="mt-1.5 text-sm leading-relaxed text-slate-200">${escapeHtml(c.analogy)}</p>
+            </div>
+
+            <!-- Jargon dictionary -->
+            <div class="mt-3 grid gap-2 sm:grid-cols-3">
+              ${c.jargon.map(([term, def]) => `
+                <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5 text-xs">
+                  <div class="font-bold text-cyan-300">${escapeHtml(term)}</div>
+                  <div class="mt-1 text-slate-400">${escapeHtml(def)}</div>
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- Real code in repo -->
+            <div class="mt-4">
+              <div class="mb-1.5 flex items-center justify-between text-xs text-slate-400">
+                <span>📄 Đoạn code thật trong dự án của bạn: <strong class="font-mono text-slate-200">${escapeHtml(c.fileRef)}</strong></span>
+              </div>
+              <pre><code class="language-${c.lang}">${escapeHtml(c.code)}</code></pre>
+            </div>
+
+            <!-- Mini Quiz -->
+            <div class="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+              <div class="text-xs font-bold uppercase tracking-wider text-amber-300">⚡ Tự kiểm tra nhanh (1 câu siêu dễ)</div>
+              <p class="mt-1 text-sm font-medium text-white">${escapeHtml(c.quiz.q)}</p>
+              <div class="mt-2.5 space-y-2">
+                ${c.quiz.options.map((opt, idx) => {
+                  let btnCls = 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-600';
+                  if (hasPicked) {
+                    if (idx === c.quiz.correct) btnCls = 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200';
+                    else if (idx === picked) btnCls = 'border-rose-500/60 bg-rose-500/15 text-rose-200';
+                  }
+                  return `
+                    <button onclick="answerQuiz('${c.id}', ${idx})" class="w-full rounded-lg border px-3 py-2 text-left text-xs transition ${btnCls}">
+                      <strong>${String.fromCharCode(65 + idx)}.</strong> ${escapeHtml(opt)}
+                    </button>`;
+                }).join('')}
+              </div>
+              ${hasPicked ? `
+                <div class="mt-2.5 text-xs font-semibold ${isCorrect ? 'text-emerald-400' : 'text-rose-400'}">
+                  ${isCorrect ? '🎉 ' + escapeHtml(c.quiz.explain) : '🤔 Chưa đúng rồi, bạn thử chọn lại đáp án khác nhé!'}
+                </div>` : ''}
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      document.querySelectorAll('pre code').forEach(el => hljs.highlightElement(el));
+    }
+
+    function toggleUnderstood(id) {
+      state.understood[id] = !state.understood[id];
+      saveState();
+      renderConcepts();
+      showToast(state.understood[id] ? 'Tuyệt vời! Đã đánh dấu "Đã hiểu".' : 'Đã chuyển lại về "Chưa hiểu".');
+    }
+
+    function answerQuiz(id, idx) {
+      state.quizAnswered[id] = idx;
+      const concept = CONCEPTS.find(c => c.id === id);
+      if (concept && idx === concept.quiz.correct) {
+        state.understood[id] = true;
+      }
+      saveState();
+      renderConcepts();
+    }
+
+    // ==================== RENDER TAB 3 (CHECKLIST + PROMPTS) ====================
+    function renderSteps() {
+      const container = document.getElementById('stepsContainer');
+      const total = NEXT_STEPS.length;
+      const done = NEXT_STEPS.filter(s => state.stepsDone[s.id]).length;
+      const pct = Math.round((done / total) * 100);
+
+      document.getElementById('stepCountLabel').textContent = `${done} / ${total} bước`;
+      document.getElementById('stepProgressBar').style.width = pct + '%';
+      document.getElementById('headerStepPct').textContent = pct + '%';
+
+      container.innerHTML = NEXT_STEPS.map((s, idx) => {
+        const isDone = !!state.stepsDone[s.id];
+        return `
+          <div class="rounded-2xl border ${isDone ? 'border-emerald-500/35 bg-emerald-950/10' : 'border-slate-800 bg-slate-900/80'} p-5 transition">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div class="flex items-start gap-3">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleStep('${s.id}', this.checked)"
+                  class="mt-1 h-5 w-5 cursor-pointer rounded border-slate-600 bg-slate-800 accent-emerald-500" />
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-bold text-cyan-300">${escapeHtml(s.priority)}</span>
+                    <span class="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-medium text-slate-300">${escapeHtml(s.tag)}</span>
+                  </div>
+                  <h3 class="mt-1.5 text-base font-bold ${isDone ? 'text-slate-400 line-through' : 'text-white'}">${escapeHtml(s.title)}</h3>
+                  <p class="mt-1 text-sm text-slate-300">${escapeHtml(s.why)}</p>
+                </div>
+              </div>
+              <button onclick="copyPrompt('${s.id}')" class="shrink-0 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/25">
+                📋 Copy Prompt
+              </button>
+            </div>
+
+            <details class="mt-3 rounded-xl border border-slate-800 bg-slate-950/70">
+              <summary class="cursor-pointer px-3.5 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200">
+                👁 Xem trước nội dung Prompt mẫu (sẽ dán cho AI agent)
+              </summary>
+              <pre class="whitespace-pre-wrap border-t border-slate-800 p-3.5 font-mono text-xs leading-relaxed text-slate-300">${escapeHtml(s.prompt)}</pre>
+            </details>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleStep(id, checked) {
+      state.stepsDone[id] = checked;
+      saveState();
+      renderSteps();
+      if (checked) showToast('🎉 Chúc mừng! Bạn vừa hoàn thành thêm 1 bước.');
+    }
+
+    function copyPrompt(id) {
+      const step = NEXT_STEPS.find(s => s.id === id);
+      if (!step) return;
+      navigator.clipboard.writeText(step.prompt).then(() => {
+        showToast('✅ Đã copy Prompt! Bạn chỉ cần dán thẳng vào khung chat.');
+      }).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = step.prompt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('✅ Đã copy Prompt!');
+      });
+    }
+
+    function resetProgress() {
+      if (!confirm('Xóa toàn bộ dấu tick "Đã hiểu" và tiến độ checklist trên trang này?')) return;
+      localStorage.removeItem(COMPASS_STORAGE_KEY);
+      state = loadState();
+      renderConcepts();
+      renderSteps();
+      switchTab('xray');
+      showToast('Đã đặt lại tiến độ học về 0%.');
+    }
+
+    // ==================== INIT ====================
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'dark',
+      securityLevel: 'loose',
+      flowchart: { curve: 'basis', useMaxWidth: true }
+    });
+
+    renderConcepts();
+    renderSteps();
+    switchTab(state.activeTab || 'xray');
+  </script>
+</body>
+</html>

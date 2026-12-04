@@ -1,0 +1,2407 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quản Lý Đồ Án – Automotive Telemetry Gateway (2x ESP32-S3)</title>
+<style>
+  :root {
+    --primary: #1B365D;
+    --primary-light: #2B548C;
+    --accent: #0F766E;
+    --bg: #F1F5F9;
+    --card: #FFFFFF;
+    --text: #0F172A;
+    --muted: #64748B;
+    --border: #E2E8F0;
+    --success: #16A34A;
+    --success-bg: #DCFCE7;
+    --warn: #D97706;
+    --warn-bg: #FEF3C7;
+    --danger: #DC2626;
+    --danger-bg: #FEE2E2;
+    --info: #2563EB;
+    --info-bg: #DBEAFE;
+    --radius: 12px;
+    --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding-bottom: 48px;
+  }
+  /* Header */
+  header {
+    background: linear-gradient(135deg, var(--primary) 0%, #0F2544 100%);
+    color: #fff;
+    padding: 16px 20px;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+  }
+  .header-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand h1 {
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .brand p {
+    font-size: 0.8rem;
+    color: #CBD5E1;
+    margin-top: 2px;
+  }
+  .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-light); }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-accent:hover { background: #0D9488; }
+  .btn-ghost { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.2); }
+  .btn-ghost:hover { background: rgba(255,255,255,0.22); }
+  .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+  .btn-outline:hover { background: #F8FAFC; border-color: #CBD5E1; }
+  .btn-danger { background: var(--danger-bg); color: var(--danger); border-color: #FECACA; }
+  .btn-danger:hover { background: #FCA5A5; color: #7F1D1D; }
+  .btn-sm { padding: 4px 8px; font-size: 0.76rem; border-radius: 6px; }
+
+  /* Tabs */
+  .nav-wrap {
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 72px;
+    z-index: 40;
+  }
+  .nav-tabs {
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0 12px;
+  }
+  .nav-tabs::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    padding: 13px 18px;
+    border: none;
+    background: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover { color: var(--primary); }
+  .tab-btn.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+  }
+  .badge-count {
+    display: inline-block;
+    background: #E2E8F0;
+    color: #334155;
+    font-size: 0.72rem;
+    padding: 1px 6px;
+    border-radius: 99px;
+    margin-left: 5px;
+  }
+  .tab-btn.active .badge-count { background: var(--primary); color: #fff; }
+
+  /* Container */
+  main {
+    max-width: 1200px;
+    margin: 20px auto;
+    padding: 0 16px;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; animation: fadeIn 0.2s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Cards & Grids */
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 18px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: var(--shadow);
+  }
+  .card-title {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .stat-card .stat-label { font-size: 0.78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+  .stat-card .stat-value { font-size: 1.75rem; font-weight: 800; color: var(--primary); margin: 4px 0; }
+  .stat-card .stat-sub { font-size: 0.8rem; color: var(--muted); }
+
+  /* Progress Bars */
+  .prog-track {
+    width: 100%;
+    height: 10px;
+    background: #E2E8F0;
+    border-radius: 99px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  .prog-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--primary), var(--accent));
+    border-radius: 99px;
+    transition: width 0.3s ease;
+  }
+  .phase-row { margin-bottom: 12px; }
+  .phase-row:last-child { margin-bottom: 0; }
+  .phase-head { display: flex; justify-content: space-between; font-size: 0.84rem; font-weight: 600; }
+
+  /* Badges */
+  .pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .pill-p0 { background: #FEE2E2; color: #B91C1C; }
+  .pill-p1 { background: #FEF3C7; color: #B45309; }
+  .pill-p2 { background: #E0E7FF; color: #3730A3; }
+  .pill-todo { background: #F1F5F9; color: #475569; }
+  .pill-doing { background: var(--info-bg); color: var(--info); }
+  .pill-done { background: var(--success-bg); color: var(--success); }
+  .pill-blocked { background: var(--danger-bg); color: var(--danger); }
+  .pill-overdue { background: #DC2626; color: #fff; }
+  .pill-today { background: #D97706; color: #fff; }
+  .pill-member { background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE; }
+
+  /* Mini task lists on overview */
+  .mini-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    background: #F8FAFC;
+  }
+  .mini-item.overdue { border-left: 4px solid var(--danger); background: #FFF5F5; }
+  .mini-item.today { border-left: 4px solid var(--warn); background: #FFFBEB; }
+  .mini-item:last-child { margin-bottom: 0; }
+  .mini-title { font-size: 0.86rem; font-weight: 600; }
+  .mini-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+
+  /* Filters bar */
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 14px;
+    background: #fff;
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+  }
+  .filter-bar input, .filter-bar select, .form-control {
+    padding: 7px 10px;
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    background: #fff;
+    color: var(--text);
+    font-family: inherit;
+  }
+  .filter-bar input[type="search"] { flex: 1; min-width: 180px; }
+
+  /* Task cards */
+  .task-list { display: flex; flex-direction: column; gap: 10px; }
+  .task-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--primary);
+    border-radius: 10px;
+    padding: 14px;
+    box-shadow: var(--shadow);
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    transition: transform 0.12s, box-shadow 0.12s;
+  }
+  .task-card.dragging { opacity: 0.45; border: 2px dashed var(--primary); }
+  .task-card.drag-over { box-shadow: 0 -3px 0 0 var(--accent); }
+  .task-card.status-done { border-left-color: var(--success); background: #FAFFFC; }
+  .task-card.status-done .task-name { text-decoration: line-through; color: var(--muted); }
+  .task-card.status-doing { border-left-color: var(--info); }
+  .task-card.status-blocked { border-left-color: var(--danger); background: #FFF8F8; }
+  .drag-handle {
+    cursor: grab;
+    color: #94A3B8;
+    font-size: 1.1rem;
+    padding: 2px 4px;
+    user-select: none;
+  }
+  .task-check {
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    accent-color: var(--success);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .task-body { flex: 1; min-width: 0; }
+  .task-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .task-code { font-family: monospace; font-weight: 700; font-size: 0.8rem; color: var(--primary); background: #EFF6FF; padding: 1px 6px; border-radius: 5px; }
+  .task-name { font-size: 0.95rem; font-weight: 700; }
+  .task-desc { font-size: 0.84rem; color: #334155; margin: 4px 0 6px; }
+  .task-dod { font-size: 0.8rem; color: #0F766E; background: #F0FDFA; padding: 5px 8px; border-radius: 6px; margin-bottom: 8px; border: 1px solid #CCFBF1; }
+  .task-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    align-items: center;
+  }
+  .task-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-end;
+    flex-shrink: 0;
+  }
+  .status-select {
+    padding: 5px 8px;
+    border-radius: 7px;
+    border: 1px solid #CBD5E1;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .task-btn-group { display: flex; gap: 4px; }
+
+  /* Forms */
+  .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .form-group { display: flex; flex-direction: column; gap: 4px; }
+  .form-group.full { grid-column: 1 / -1; }
+  .form-group label { font-size: 0.8rem; font-weight: 600; color: #334155; }
+  textarea.form-control { min-height: 70px; resize: vertical; }
+
+  /* Journal Timeline */
+  .timeline { position: relative; padding-left: 22px; }
+  .timeline::before {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 6px;
+    bottom: 6px;
+    width: 2px;
+    background: #CBD5E1;
+  }
+  .tl-day { margin-bottom: 20px; }
+  .tl-date {
+    position: relative;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tl-date::before {
+    content: "";
+    position: absolute;
+    left: -19px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 2px var(--primary);
+  }
+  .log-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    box-shadow: var(--shadow);
+  }
+  .log-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 6px; font-size: 0.8rem; }
+  .log-content { font-size: 0.88rem; margin-bottom: 6px; }
+  .log-issue { font-size: 0.8rem; color: #B45309; background: #FFFBEB; padding: 5px 8px; border-radius: 6px; margin-top: 4px; }
+  .log-note { font-size: 0.8rem; color: var(--info); margin-top: 4px; word-break: break-all; }
+
+  /* Schedule / Milestones */
+  .ms-card {
+    background: linear-gradient(135deg, #EFF6FF 0%, #F0FDFA 100%);
+    border: 1px solid #99F6E4;
+    border-left: 5px solid var(--accent);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+  .ms-card.final {
+    background: linear-gradient(135deg, #FEF2F2 0%, #FFFBEB 100%);
+    border-color: #FECACA;
+    border-left-color: var(--danger);
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 14px;
+    width: 100%;
+    max-width: 640px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 20px;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-header h3 { font-size: 1.05rem; color: var(--primary); }
+  .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: #0F172A;
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.2);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: all 0.25s ease;
+    z-index: 200;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* Risk list */
+  .risk-item { padding: 8px 10px; border-left: 3px solid var(--warn); background: #FFFBEB; border-radius: 6px; margin-bottom: 8px; font-size: 0.82rem; }
+  .risk-item strong { color: #92400E; }
+
+  /* Architecture & Data Flow */
+  .flow-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .flow-node {
+    flex: 1;
+    min-width: 155px;
+    background: #F8FAFC;
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--primary);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.8rem;
+  }
+  .flow-node.real { border-top-color: var(--success); background: #F0FDF4; }
+  .flow-node.partial { border-top-color: var(--warn); background: #FFFBEB; }
+  .flow-node.todo { border-top-color: #94A3B8; background: #F8FAFC; }
+  .flow-node-title { font-weight: 700; color: var(--primary); margin-bottom: 4px; font-size: 0.84rem; }
+  .flow-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    color: var(--muted);
+    font-size: 1.1rem;
+    padding: 0 2px;
+  }
+
+  /* Summary tables & pinout */
+  .clean-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.83rem;
+  }
+  .clean-table th, .clean-table td {
+    text-align: left;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .clean-table th {
+    background: #F8FAFC;
+    color: var(--primary);
+    font-weight: 700;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+  .clean-table tr:last-child td { border-bottom: none; }
+  .code-inline {
+    font-family: Consolas, Monaco, monospace;
+    font-size: 0.79rem;
+    background: #F1F5F9;
+    color: #0F172A;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid #E2E8F0;
+  }
+
+  /* Knowledge & Q&A cards */
+  .study-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--primary);
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow);
+  }
+  .study-card.mastered { border-left-color: var(--success); background: #FAFFFC; }
+  .study-card.upcoming { border-left-color: var(--warn); }
+  .study-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .study-title { font-size: 0.92rem; font-weight: 700; color: var(--text); }
+  .study-body { font-size: 0.84rem; color: #334155; line-height: 1.55; }
+  .qa-answer {
+    margin-top: 10px;
+    padding: 10px 12px;
+    background: #F0FDFA;
+    border: 1px solid #99F6E4;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    color: #134E4A;
+    display: none;
+  }
+  .qa-answer.open { display: block; animation: fadeIn 0.18s ease; }
+  .step-card {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    background: #fff;
+    margin-bottom: 10px;
+  }
+  .step-card.done { border-left-color: var(--success); background: #FAFFFC; opacity: 0.8; }
+  .step-card.done .step-title { text-decoration: line-through; color: var(--muted); }
+  .step-num {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.82rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .step-card.done .step-num { background: var(--success); }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .grid-4 { grid-template-columns: repeat(2, 1fr); }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    header { position: static; }
+    .nav-wrap { top: 0; }
+    .grid-4 { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-card .stat-value { font-size: 1.35rem; }
+    .task-card { flex-direction: column; }
+    .task-controls { width: 100%; flex-direction: row; justify-content: space-between; align-items: center; border-top: 1px dashed var(--border); padding-top: 8px; }
+    .form-grid { grid-template-columns: 1fr; }
+    .drag-handle { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <h1>Automotive Telemetry Gateway (2x ESP32-S3)</h1>
+      <p>Sprint 10 ngày (02/12/2026 – 11/12/2026) • Nhóm 3 người • ESP-IDF + FreeRTOS + Python</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-ghost" onclick="exportJSON()" title="Tải file JSON sao lưu">⬇ Xuất JSON</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('importFile').click()" title="Khôi phục từ file JSON">⬆ Nhập JSON</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
+      <button class="btn btn-accent" onclick="openExportReportModal()">📄 Xuất Nhật Ký</button>
+      <button class="btn btn-ghost" onclick="resetDefaultData()" title="Đưa về kế hoạch gốc">↺ Reset</button>
+    </div>
+  </div>
+</header>
+
+<div class="nav-wrap">
+  <div class="nav-tabs">
+    <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview')">📊 Tổng quan</button>
+    <button class="tab-btn" data-tab="tasks" onclick="switchTab('tasks')">✅ Công việc <span class="badge-count" id="tabTaskCount">0</span></button>
+    <button class="tab-btn" data-tab="status" onclick="switchTab('status')">🧩 Hiện trạng & Đối chiếu</button>
+    <button class="tab-btn" data-tab="defense" onclick="switchTab('defense')">🎓 Ôn tập & Vấn đáp <span class="badge-count" id="tabQaCount">0/0</span></button>
+    <button class="tab-btn" data-tab="journal" onclick="switchTab('journal')">📝 Nhật ký <span class="badge-count" id="tabLogCount">0</span></button>
+    <button class="tab-btn" data-tab="schedule" onclick="switchTab('schedule')">📅 Lịch & Mốc</button>
+  </div>
+</div>
+
+<main>
+  <!-- ==================== TAB 1: TỔNG QUAN ==================== -->
+  <section id="tab-overview" class="tab-panel active">
+    <div class="grid-4">
+      <div class="card stat-card">
+        <div class="stat-label">Tiến độ chung</div>
+        <div class="stat-value" id="statPct">0%</div>
+        <div class="prog-track"><div class="prog-fill" id="statProgBar" style="width:0%"></div></div>
+        <div class="stat-sub" id="statTaskFrac" style="margin-top:6px;">0 / 0 đầu việc</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-label">Còn lại tới hạn nộp</div>
+        <div class="stat-value" id="statDaysLeft">--</div>
+        <div class="stat-sub" id="statDeadlineText">Hạn cuối: Thứ 6, 11/12/2026</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-label">Khối lượng giờ</div>
+        <div class="stat-value" id="statHours">0h</div>
+        <div class="stat-sub" id="statHoursSub">Đã xong / Tổng ước tính</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-label">Cần chú ý ngay</div>
+        <div class="stat-value" id="statAlertCount" style="color:var(--danger)">0</div>
+        <div class="stat-sub" id="statAlertSub">Quá hạn & Bị kẹt</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">📈 Tiến độ theo giai đoạn</div>
+        <div id="phaseProgressContainer"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">👥 Tiến độ theo thành viên</div>
+        <div id="memberProgressContainer"></div>
+        <div style="margin-top:12px; font-size:0.78rem; color:var(--muted); background:#F8FAFC; padding:8px 10px; border-radius:8px; border:1px solid var(--border);">
+          <strong>Phân vai:</strong> TV1 (ESP1 ECU & Phần cứng) • TV2 (ESP2 Gateway & Python) • TV3 (Báo cáo, Thiết kế & QA)
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">🚨 Việc quá hạn & Bị kẹt</div>
+        <div id="overdueList"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">🎯 Việc nên làm hôm nay (<span id="todayLabel"></span>)</div>
+        <div id="todayList"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>⚠️ Rủi ro chính & Phương án dự phòng (Sprint 10 ngày)</span>
+      </div>
+      <div class="risk-item"><strong>1. Lệch đồng bộ SPI Master–Slave trên ESP32-S3:</strong> Giữ gói cố định 32 byte (chia hết cho 4) + dây DRDY. Nếu hết sáng 06/12 vẫn kẹt DMA, chuyển sang SPI Polling không DMA (500 kHz–1 MHz).</div>
+      <div class="risk-item"><strong>2. Xung đột chân ESP32-S3:</strong> Né GPIO35–37 (Flash/PSRAM) và tránh ADC2 khi bật BLE. Pinout khuyến nghị: ADC1 (GPIO1, GPIO2), I2C (GPIO8, GPIO9), SPI2 (GPIO10–13), DRDY (GPIO14).</div>
+      <div class="risk-item"><strong>3. Quá tải làm GUI Python:</strong> Xong luồng Serial + console log trước (T1.5). Nếu thiếu giờ làm PyQt6 ở T3.4, chuyển nhanh sang CustomTkinter hoặc Streamlit.</div>
+      <div class="risk-item" style="margin-bottom:0"><strong>4. Lỏng dây Breadboard khi demo:</strong> Dán cố định 2 breadboard lên tấm bìa cứng/mica và quay sẵn video demo nét ở vùng đệm T4.3 (10/12).</div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: CÔNG VIỆC ==================== -->
+  <section id="tab-tasks" class="tab-panel">
+    <div class="filter-bar">
+      <input type="search" id="searchTask" placeholder="🔍 Tìm mã, tên việc, mô tả..." oninput="renderTasks()">
+      <select id="filterPhase" onchange="renderTasks()">
+        <option value="ALL">Tất cả giai đoạn</option>
+        <option value="GĐ1">GĐ1: Giao thức & Driver</option>
+        <option value="GĐ2">GĐ2: SPI, UART & BLE</option>
+        <option value="GĐ3">GĐ3: DTC, 2-chiều & UI</option>
+        <option value="GĐ4">GĐ4: Test, Đệm & Nộp</option>
+      </select>
+      <select id="filterStatus" onchange="renderTasks()">
+        <option value="ALL">Tất cả trạng thái</option>
+        <option value="Chưa làm">Chưa làm</option>
+        <option value="Đang làm">Đang làm</option>
+        <option value="Xong">Xong</option>
+        <option value="Bị kẹt">Bị kẹt</option>
+      </select>
+      <select id="filterDue" onchange="renderTasks()">
+        <option value="ALL">Tất cả hạn</option>
+        <option value="OVERDUE">Quá hạn</option>
+        <option value="TODAY">Hôm nay</option>
+        <option value="UPCOMING">Sắp tới (≤ 2 ngày)</option>
+      </select>
+      <select id="filterMember" onchange="renderTasks()">
+        <option value="ALL">Tất cả thành viên</option>
+        <option value="TV1">TV1</option>
+        <option value="TV2">TV2</option>
+        <option value="TV3">TV3</option>
+        <option value="Cả nhóm">Cả nhóm</option>
+      </select>
+      <button class="btn btn-primary" onclick="openTaskModal()">+ Thêm việc</button>
+    </div>
+    <div style="font-size:0.78rem; color:var(--muted); margin-bottom:10px;">
+      💡 Mẹo: Kéo thả biểu tượng <strong>⋮⋮</strong> (trên máy tính) hoặc bấm nút <strong>↑ / ↓</strong> (trên điện thoại) để sắp xếp lại thứ tự ưu tiên công việc.
+    </div>
+    <div class="task-list" id="taskListContainer"></div>
+  </section>
+
+  <!-- ==================== TAB: HIỆN TRẠNG & ĐỐI CHIẾU ==================== -->
+  <section id="tab-status" class="tab-panel">
+    <!-- 1. Luồng dữ liệu hiện tại -->
+    <div class="card" style="margin-bottom:18px;">
+      <div class="card-title">
+        <span>🔌 Luồng chạy dữ liệu hiện tại (Thật vs. Bản test)</span>
+        <span style="font-size:0.76rem; font-weight:500; color:var(--muted);">
+          <span class="pill pill-done">Chạy thật</span>
+          <span class="pill pill-p1">Đang test / Đang làm</span>
+          <span class="pill pill-todo">Chưa làm</span>
+        </span>
+      </div>
+      <div class="flow-wrap">
+        <div class="flow-node real">
+          <div class="flow-node-title">1. Cảm biến thật (50 Hz)</div>
+          <div>MPU6050 (I2C 400kHz), 2 biến trở ADC1 (RPM/Temp), nút Fault (GPIO15).</div>
+          <div style="margin-top:6px;"><span class="pill pill-done">Đã chạy thật</span></div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node real">
+          <div class="flow-node-title">2. ESP1 (ECU)</div>
+          <div>FreeRTOS 2 Core: <span class="code-inline">vSensorTask</span> → Queue[1] → <span class="code-inline">vSpiSlaveTask</span> (SPI2 DMA 32B + DRDY).</div>
+          <div style="margin-top:6px;"><span class="pill pill-done">1 chiều OK</span> <span class="pill pill-todo">Chưa BLE / RX Cmd</span></div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node partial">
+          <div class="flow-node-title">3. ESP2 (Gateway)</div>
+          <div>Ngắt DRDY → SPI Master 1MHz → Check CRC-16 → LED MIL → Queue[16] → UART0.</div>
+          <div style="margin-top:6px;"><span class="pill pill-p1">DEBUG_TEXT_MODE=1</span> <span class="pill pill-todo">Chưa DTC 2s</span></div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node todo">
+          <div class="flow-node-title">4. PC Host (Python)</div>
+          <div>Đã có <span class="code-inline">protocol.py</span> test pack/unpack trong RAM. Chưa nối PySerial & Dashboard.</div>
+          <div style="margin-top:6px;"><span class="pill pill-todo">Bản test giả lập</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Tóm tắt các file quan trọng & Cấu hình phần cứng -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">
+          <span>📁 Tóm tắt mã nguồn đã làm được</span>
+          <button class="btn btn-primary btn-sm" onclick="openFileModal()">+ Thêm file</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>File / Module</th>
+                <th>Nhiệm vụ hiện tại</th>
+                <th>Trạng thái</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="codeFilesTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">🛠️ Cấu hình phần cứng & Lỗi đã xử lý</div>
+        <table class="clean-table">
+          <tbody>
+            <tr>
+              <td><strong>Pinout ESP1 (ECU)</strong></td>
+              <td>I2C: <span class="code-inline">SDA=8, SCL=9</span> • ADC1: <span class="code-inline">RPM=1, Temp=2</span> • Nút Fault: <span class="code-inline">15</span> • SPI2 Slave: <span class="code-inline">CS=10, MOSI=11, SCLK=12, MISO=13, DRDY=14</span></td>
+            </tr>
+            <tr>
+              <td><strong>Pinout ESP2 (GW)</strong></td>
+              <td>SPI2 Master (FSPI): <span class="code-inline">CS=10, MOSI=11, SCLK=12, MISO=13, DRDY=14</span> (INPUT_PULLDOWN) • LED MIL: <span class="code-inline">16</span></td>
+            </tr>
+            <tr>
+              <td><strong>Lỗi Flash 4MB</strong></td>
+              <td>Chip MKE-K01 là <strong>ESP32-S3 N4 (4MB)</strong> → đã ép <span class="code-inline">board_upload.flash_size = 4MB</span> & <span class="code-inline">default.csv</span> trong <span class="code-inline">platformio.ini</span>.</td>
+            </tr>
+            <tr>
+              <td><strong>Cổng UART CH343P</strong></td>
+              <td>Tắt USB CDC bằng <span class="code-inline">-D ARDUINO_USB_CDC_ON_BOOT=0</span> để Serial xuất thẳng ra chip CH343P.</td>
+            </tr>
+            <tr>
+              <td><strong>Tốc độ Bus</strong></td>
+              <td>UART0: <strong>115200 bps</strong> • Upload: <strong>921600 bps</strong> • I2C: <strong>400 kHz</strong> • SPI: <strong>1 MHz (Mode 0)</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 3. Đối chiếu tiến độ thực tế & 3 bước tiếp theo -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">
+          <span>📋 Đối chiếu tiến độ (T1.1 → T4.5)</span>
+          <button class="btn btn-accent btn-sm" onclick="syncProgressWithCode()" title="Cập nhật nhanh trạng thái các đầu việc theo code hiện tại">⚡ Đồng bộ theo code</button>
+        </div>
+        <div id="progressCompareContainer"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>🚀 Việc cần làm TIẾP THEO (Theo ưu tiên)</span>
+          <button class="btn btn-primary btn-sm" onclick="openStepModal()">+ Thêm bước</button>
+        </div>
+        <div id="nextStepsContainer"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB: ÔN TẬP & VẤN ĐÁP ==================== -->
+  <section id="tab-defense" class="tab-panel">
+    <!-- Thống kê ôn tập -->
+    <div class="grid-2">
+      <div class="card stat-card">
+        <div class="stat-label">Kiến thức cốt lõi đã nắm</div>
+        <div class="stat-value" id="statKnowPct">0%</div>
+        <div class="prog-track"><div class="prog-fill" id="statKnowBar" style="width:0%"></div></div>
+        <div class="stat-sub" id="statKnowFrac" style="margin-top:6px;">0 / 0 chủ đề</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-label">Câu hỏi vấn đáp đã thuộc</div>
+        <div class="stat-value" id="statQaPct">0%</div>
+        <div class="prog-track"><div class="prog-fill" id="statQaBar" style="width:0%; background:linear-gradient(90deg,#0F766E,#16A34A)"></div></div>
+        <div class="stat-sub" id="statQaFrac" style="margin-top:6px;">0 / 0 câu hỏi (có thể cập nhật thêm khi code mới)</div>
+      </div>
+    </div>
+
+    <!-- Phần A: Kiến thức cốt lõi -->
+    <div class="card" style="margin-bottom:18px;">
+      <div class="card-title">
+        <span>🧠 Kiến thức cốt lõi PHẢI NẮM VỮNG để vấn đáp</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <select id="filterKnowGroup" class="form-control" style="padding:4px 8px; font-size:0.78rem;" onchange="renderDefense()">
+            <option value="ALL">Tất cả nhóm</option>
+            <option value="DONE">Phần ĐÃ LÀM trong code</option>
+            <option value="UPCOMING">Phần SẮP LÀM</option>
+          </select>
+          <button class="btn btn-primary btn-sm" onclick="openKnowModal()">+ Thêm kiến thức</button>
+        </div>
+      </div>
+      <div id="knowledgeListContainer"></div>
+    </div>
+
+    <!-- Phần B: Bộ câu hỏi vấn đáp giả lập -->
+    <div class="card">
+      <div class="card-title">
+        <span>🎤 Bộ câu hỏi vấn đáp giả lập (Xoáy thẳng vào code)</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="toggleAllQaAnswers(true)">👁 Mở hết gợi ý</button>
+          <button class="btn btn-outline btn-sm" onclick="toggleAllQaAnswers(false)">🙈 Ẩn hết gợi ý</button>
+          <button class="btn btn-primary btn-sm" onclick="openQaModal()">+ Thêm câu hỏi mới</button>
+        </div>
+      </div>
+      <div class="filter-bar" style="padding:10px 12px; margin-bottom:12px;">
+        <input type="search" id="searchQa" placeholder="🔍 Tìm câu hỏi, từ khóa (CRC, DMA, Queue, BLE...)" oninput="renderDefense()">
+        <select id="filterQaTopic" onchange="renderDefense()">
+          <option value="ALL">Tất cả chủ đề</option>
+          <option value="FreeRTOS">FreeRTOS</option>
+          <option value="Protocol/CRC">Protocol / CRC</option>
+          <option value="SPI/DMA">SPI / DMA</option>
+          <option value="Hardware/ESP32-S3">Hardware / ESP32-S3</option>
+          <option value="DTC/BLE/PC">DTC / BLE / PC</option>
+        </select>
+        <select id="filterQaStatus" onchange="renderDefense()">
+          <option value="ALL">Tất cả trạng thái</option>
+          <option value="UNMASTERED">Chưa thuộc</option>
+          <option value="MASTERED">Đã thuộc</option>
+        </select>
+      </div>
+      <div id="qaListContainer"></div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: NHẬT KÝ ==================== -->
+  <section id="tab-journal" class="tab-panel">
+    <div class="card" style="margin-bottom:18px;">
+      <div class="card-title">✍️ Ghi nhanh nhật ký công việc</div>
+      <form id="logForm" onsubmit="addLog(event)">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Ngày thực hiện</label>
+            <input type="date" id="logDate" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label>Đầu việc liên quan</label>
+            <select id="logTaskId" class="form-control"></select>
+          </div>
+          <div class="form-group">
+            <label>Người thực hiện</label>
+            <select id="logMember" class="form-control">
+              <option value="TV1">TV1 (ESP1 & Phần cứng)</option>
+              <option value="TV2">TV2 (ESP2 & Python)</option>
+              <option value="TV3">TV3 (Báo cáo & QA)</option>
+              <option value="Cả nhóm">Cả nhóm</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Thời gian bỏ ra (giờ)</label>
+            <input type="number" id="logHours" class="form-control" step="0.5" min="0.5" max="24" value="2" required>
+          </div>
+          <div class="form-group full">
+            <label>Nội dung đã làm *</label>
+            <textarea id="logContent" class="form-control" placeholder="Ví dụ: Đấu xong mạch ESP32-S3 với MPU6050, đọc thành công 3 trục gia tốc ở 50Hz..." required></textarea>
+          </div>
+          <div class="form-group">
+            <label>Khó khăn / Lỗi gặp phải (nếu có)</label>
+            <input type="text" id="logIssue" class="form-control" placeholder="Ví dụ: Lệch byte SPI khi chưa căn chỉnh 4 byte DMA...">
+          </div>
+          <div class="form-group">
+            <label>Link commit / Ghi chú thêm</label>
+            <input type="text" id="logNote" class="form-control" placeholder="Link GitHub commit, ảnh mạch hoặc ghi chú...">
+          </div>
+        </div>
+        <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="submit" class="btn btn-primary">+ Lưu nhật ký</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>🕒 Dòng thời gian nhật ký</span>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <select id="filterLogMember" class="form-control" style="padding:4px 8px; font-size:0.78rem;" onchange="renderLogs()">
+            <option value="ALL">Tất cả thành viên</option>
+            <option value="TV1">TV1</option>
+            <option value="TV2">TV2</option>
+            <option value="TV3">TV3</option>
+            <option value="Cả nhóm">Cả nhóm</option>
+          </select>
+          <button class="btn btn-outline btn-sm" onclick="openExportReportModal()">📋 Copy báo cáo</button>
+        </div>
+      </div>
+      <div id="journalTimeline"></div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: LỊCH & MỐC ==================== -->
+  <section id="tab-schedule" class="tab-panel">
+    <div class="card" style="margin-bottom:18px;">
+      <div class="card-title">🏁 4 Mốc kiểm tra chính (Milestones)</div>
+      <div id="milestonesOverview"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">📅 Dòng thời gian Deadline theo ngày (02/12 – 11/12/2026)</div>
+      <div id="scheduleTimeline" class="timeline"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== MODAL THÊM / SỬA CÔNG VIỆC ==================== -->
+<div class="modal-backdrop" id="taskModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="taskModalTitle">Thêm đầu việc mới</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeTaskModal()">✕</button>
+    </div>
+    <form id="taskForm" onsubmit="saveTask(event)">
+      <input type="hidden" id="editTaskId">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Mã việc *</label>
+          <input type="text" id="tCode" class="form-control" placeholder="VD: T2.6" required>
+        </div>
+        <div class="form-group">
+          <label>Giai đoạn *</label>
+          <select id="tPhase" class="form-control">
+            <option value="GĐ1">GĐ1: Giao thức & Driver</option>
+            <option value="GĐ2">GĐ2: SPI, UART & BLE</option>
+            <option value="GĐ3">GĐ3: DTC, 2-chiều & UI</option>
+            <option value="GĐ4">GĐ4: Test, Đệm & Nộp</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>Tên đầu việc *</label>
+          <input type="text" id="tName" class="form-control" required>
+        </div>
+        <div class="form-group full">
+          <label>Mô tả ngắn</label>
+          <textarea id="tDesc" class="form-control"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Thời lượng ước tính (giờ)</label>
+          <input type="number" id="tHours" class="form-control" step="0.5" min="0.5" value="2" required>
+        </div>
+        <div class="form-group">
+          <label>Hạn hoàn thành *</label>
+          <input type="date" id="tDue" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label>Mức ưu tiên</label>
+          <select id="tPriority" class="form-control">
+            <option value="P0">P0 (Bắt buộc)</option>
+            <option value="P1">P1 (Quan trọng)</option>
+            <option value="P2">P2 (Nâng cao)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Trạng thái</label>
+          <select id="tStatus" class="form-control">
+            <option value="Chưa làm">Chưa làm</option>
+            <option value="Đang làm">Đang làm</option>
+            <option value="Xong">Xong</option>
+            <option value="Bị kẹt">Bị kẹt</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Người phụ trách</label>
+          <input type="text" id="tOwner" class="form-control" placeholder="VD: TV1, TV2, TV1 + TV2, Cả nhóm" required>
+        </div>
+        <div class="form-group">
+          <label>Việc phụ thuộc</label>
+          <input type="text" id="tDep" class="form-control" placeholder="VD: T1.1, T1.3 hoặc —">
+        </div>
+        <div class="form-group full">
+          <label>Tiêu chí "Xong" (Definition of Done)</label>
+          <input type="text" id="tDod" class="form-control" placeholder="Kết quả cụ thể để xác nhận đã hoàn thành">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeTaskModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu công việc</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== MODAL XUẤT NHẬT KÝ RA VĂN BẢN ==================== -->
+<div class="modal-backdrop" id="exportModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>📄 Xuất Nhật Ký & Báo Cáo Tiến Độ</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeExportModal()">✕</button>
+    </div>
+    <p style="font-size:0.82rem; color:var(--muted); margin-bottom:10px;">
+      Bạn có thể copy đoạn văn bản dưới đây để dán trực tiếp vào báo cáo đồ án hoặc gửi cho trợ lý AI cuối tuần để đánh giá tiến độ.
+    </p>
+    <textarea id="exportTextarea" class="form-control" style="width:100%; min-height:280px; font-family:monospace; font-size:0.8rem;"></textarea>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="downloadReportTxt()">⬇ Tải file .txt</button>
+      <button class="btn btn-primary" onclick="copyReportText()">📋 Copy toàn bộ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== MODAL THÊM / SỬA CÂU HỎI VẤN ĐÁP ==================== -->
+<div class="modal-backdrop" id="qaModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="qaModalTitle">Thêm câu hỏi vấn đáp</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('qaModal')">✕</button>
+    </div>
+    <form id="qaForm" onsubmit="saveQa(event)">
+      <input type="hidden" id="editQaId">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Chủ đề *</label>
+          <select id="qaTopic" class="form-control">
+            <option value="FreeRTOS">FreeRTOS</option>
+            <option value="Protocol/CRC">Protocol/CRC</option>
+            <option value="SPI/DMA">SPI/DMA</option>
+            <option value="Hardware/ESP32-S3">Hardware/ESP32-S3</option>
+            <option value="DTC/BLE/PC">DTC/BLE/PC</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>File / Phần liên quan</label>
+          <input type="text" id="qaRef" class="form-control" placeholder="VD: esp1_ecu/src/main.cpp">
+        </div>
+        <div class="form-group full">
+          <label>Câu hỏi giảng viên có thể hỏi *</label>
+          <textarea id="qaQuestion" class="form-control" required placeholder="Nhập câu hỏi kỹ thuật xoáy vào code..."></textarea>
+        </div>
+        <div class="form-group full">
+          <label>Gợi ý trả lời đúng trọng tâm *</label>
+          <textarea id="qaAnswer" class="form-control" style="min-height:110px;" required placeholder="Nhập ý chính ngắn gọn, đúng bản chất..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('qaModal')">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu câu hỏi</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== MODAL THÊM / SỬA KIẾN THỨC CỐT LÕI ==================== -->
+<div class="modal-backdrop" id="knowModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="knowModalTitle">Thêm kiến thức cốt lõi</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('knowModal')">✕</button>
+    </div>
+    <form id="knowForm" onsubmit="saveKnow(event)">
+      <input type="hidden" id="editKnowId">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Nhóm kiến thức *</label>
+          <select id="knowGroup" class="form-control">
+            <option value="DONE">Phần ĐÃ LÀM trong code</option>
+            <option value="UPCOMING">Phần SẮP LÀM</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Từ khóa / Thuật ngữ</label>
+          <input type="text" id="knowTag" class="form-control" placeholder="VD: FreeRTOS, DMA, BLE...">
+        </div>
+        <div class="form-group full">
+          <label>Tiêu đề kiến thức *</label>
+          <input type="text" id="knowTitle" class="form-control" required placeholder="VD: Nguyên lý CRC-16/CCITT-FALSE">
+        </div>
+        <div class="form-group full">
+          <label>Giải thích bản chất dễ hiểu *</label>
+          <textarea id="knowContent" class="form-control" style="min-height:110px;" required></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('knowModal')">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu kiến thức</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== MODAL THÊM / SỬA FILE MÃ NGUỒN ==================== -->
+<div class="modal-backdrop" id="fileModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="fileModalTitle">Thêm / Cập nhật file mã nguồn</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('fileModal')">✕</button>
+    </div>
+    <form id="fileForm" onsubmit="saveCodeFile(event)">
+      <input type="hidden" id="editFileId">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Đường dẫn file *</label>
+          <input type="text" id="filePath" class="form-control" required placeholder="VD: pc_host/serial_monitor.py">
+        </div>
+        <div class="form-group">
+          <label>Trạng thái *</label>
+          <select id="fileStatus" class="form-control">
+            <option value="Đã xong">Đã xong</option>
+            <option value="Đang hoàn thiện">Đang hoàn thiện</option>
+            <option value="Bản test">Bản test</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>Nhiệm vụ của file *</label>
+          <textarea id="fileRole" class="form-control" required></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('fileModal')">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu file</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== MODAL THÊM / SỬA BƯỚC TIẾP THEO ==================== -->
+<div class="modal-backdrop" id="stepModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="stepModalTitle">Thêm bước tiếp theo</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('stepModal')">✕</button>
+    </div>
+    <form id="stepForm" onsubmit="saveStep(event)">
+      <input type="hidden" id="editStepId">
+      <div class="form-grid">
+        <div class="form-group full">
+          <label>Tiêu đề bước *</label>
+          <input type="text" id="stepTitle" class="form-control" required placeholder="VD: Thông tuyến 1 chiều sang Python">
+        </div>
+        <div class="form-group">
+          <label>Mã việc liên quan</label>
+          <input type="text" id="stepTasks" class="form-control" placeholder="VD: T1.5, T2.2, T2.3">
+        </div>
+        <div class="form-group">
+          <label>Mức ưu tiên</label>
+          <select id="stepPriority" class="form-control">
+            <option value="P0">P0 (Làm ngay)</option>
+            <option value="P1">P1 (Quan trọng)</option>
+            <option value="P2">P2 (Nâng cao)</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>Chi tiết việc cần làm *</label>
+          <textarea id="stepDetail" class="form-control" required></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('stepModal')">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu bước</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'automotive_gateway_pm_v1';
+
+const PHASES = [
+  { id: 'GĐ1', name: 'GĐ1: Chốt giao thức, Đấu mạch ESP32-S3 & Driver', range: '02/12 – 04/12' },
+  { id: 'GĐ2', name: 'GĐ2: Tích hợp truyền thông SPI, UART & BLE', range: '05/12 – 06/12' },
+  { id: 'GĐ3', name: 'GĐ3: Chẩn đoán DTC, Điều khiển 2 chiều & Dashboard', range: '07/12 – 08/12' },
+  { id: 'GĐ4', name: 'GĐ4: Kiểm thử, Vùng đệm 15%, Báo cáo & Nộp bài', range: '09/12 – 11/12' }
+];
+
+const INITIAL_MILESTONES = [
+  { id: 'M1', date: '2026-12-04', title: 'M1 – Hoàn thiện phần cứng & Driver cơ bản', desc: 'Mạch ESP32-S3 chạy ổn định; ESP1 đọc đủ cảm biến 50Hz; Python giải mã đúng gói mẫu; xong Chương 1–2 báo cáo.', isFinal: false },
+  { id: 'M2', date: '2026-12-06', title: 'M2 – Thông tuyến End-to-End & BLE Advertising', desc: 'Luồng Cảm biến → ESP1 → SPI → ESP2 → UART → PC chạy mượt 5 phút (<0,5% mất gói); điện thoại đọc được BLE.', isFinal: false },
+  { id: 'M3', date: '2026-12-08', title: 'M3 – CODE FREEZE (Đạt 100% tính năng P0 & P1)', desc: 'Xong DTC State Machine, điều khiển 2 chiều Clear DTC/Set Rate, Dashboard SQLite/CSV. Không thêm tính năng mới sau mốc này.', isFinal: false },
+  { id: 'M4', date: '2026-12-11', title: 'M4 – HẠN NỘP CUỐI ĐỒ ÁN (Thứ 6)', desc: 'Hoàn tất kiểm thử KPI, vùng đệm sửa lỗi + video dự phòng, nộp báo cáo PDF, mã nguồn GitHub và sẵn sàng demo.', isFinal: true }
+];
+
+const INITIAL_TASKS = [
+  // GĐ1
+  { id: 't1', code: 'T1.1', phase: 'GĐ1', name: 'Chốt protocol.h & Sơ đồ chân ESP32-S3', desc: 'Thống nhất struct 32 byte, mã lỗi DTC (P0118, P0219, C0035, U0100) và sơ đồ chân an toàn (né GPIO35–37 của ESP32-S3).', hours: 2, due: '2026-12-02', priority: 'P0', dep: '—', dod: 'Có file protocol.h đẩy lên GitHub; 3 người thống nhất pinout.', owner: 'Cả nhóm', status: 'Chưa làm' },
+  { id: 't2', code: 'T1.2', phase: 'GĐ1', name: 'Dựng môi trường & Đấu mạch Breadboard', desc: 'Cài ESP-IDF v5.x trên máy Dev, đấu nối 2 kit MKE-K01 ESP32-S3, MPU6050, 2 biến trở WH148 (ADC1), nút B3F-4055, LED MIL, mass chung.', hours: 2.5, due: '2026-12-02', priority: 'P0', dep: 'T1.1', dod: 'Máy tính nhận đủ 2 cổng COM (chip CH343P); nạp thành công code Blink trên cả 2 mạch.', owner: 'TV1', status: 'Chưa làm' },
+  { id: 't3', code: 'T1.3', phase: 'GĐ1', name: 'Firmware ESP1 – Driver Cảm biến (50 Hz)', desc: 'Viết code đọc MPU6050 (I2C 400kHz), 2 biến trở (ADC1: RPM & Temp), nút bấm bơm lỗi dùng vTaskDelayUntil.', hours: 3, due: '2026-12-03', priority: 'P0', dep: 'T1.2', dod: 'Serial Monitor in đều giá trị 3 trục + RPM + Temp ở 50 Hz; vặn biến trở số đổi mượt.', owner: 'TV1', status: 'Chưa làm' },
+  { id: 't4', code: 'T1.4', phase: 'GĐ1', name: 'Firmware ESP2 – CRC-16, UART0 & LED MIL', desc: 'Viết hàm tính CRC-16/CCITT-FALSE, cấu hình UART0 (115200 bps) và driver bật/tắt LED MIL.', hours: 2.5, due: '2026-12-03', priority: 'P0', dep: 'T1.1', dod: 'CRC-16 khớp 100% test vector chuẩn trên crccalc.com; UART gửi/nhận byte nhị phân ổn định.', owner: 'TV2', status: 'Chưa làm' },
+  { id: 't5', code: 'T1.5', phase: 'GĐ1', name: 'Khung PC Python & Decoder nhị phân', desc: 'Viết module PySerial đọc luồng byte, tách khung 0xAA..0x55, giải mã struct.unpack 32 byte và kiểm tra CRC.', hours: 2.5, due: '2026-12-04', priority: 'P0', dep: 'T1.1', dod: 'Chạy test giả lập giải mã đúng 100% khung 32 byte, phát hiện được gói sai CRC.', owner: 'TV2', status: 'Chưa làm' },
+  { id: 't6', code: 'T1.6', phase: 'GĐ1', name: 'Báo cáo Chương 1 & 2', desc: 'Viết Tổng quan bài toán, mục tiêu, phạm vi, cơ sở lý thuyết (ECU/Gateway, I2C, SPI, UART, BLE, CRC-16) và vẽ sơ đồ đấu nối.', hours: 3, due: '2026-12-04', priority: 'P1', dep: 'T1.1', dod: 'Hoàn thành bản nháp Chương 1 & 2 có đầy đủ sơ đồ khối và bảng thông số linh kiện.', owner: 'TV3', status: 'Chưa làm' },
+  // GĐ2
+  { id: 't7', code: 'T2.1', phase: 'GĐ2', name: 'Firmware ESP1 – SPI Slave DMA + DRDY', desc: 'Đóng gói dữ liệu vào struct 32 byte, nạp DMA buffer (căn chỉnh 4 byte) và kéo chân DRDY báo hiệu cho Master.', hours: 3, due: '2026-12-05', priority: 'P0', dep: 'T1.3', dod: 'Log/đo xung xác nhận ESP1 nạp gói và kéo chân DRDY đều đặn 50 lần/giây.', owner: 'TV1', status: 'Chưa làm' },
+  { id: 't8', code: 'T2.2', phase: 'GĐ2', name: 'Firmware ESP2 – SPI Master + Ring Buffer', desc: 'Bắt ngắt chân DRDY, đọc SPI 1 MHz từ ESP1, xác thực CRC-16, đưa vào Ring Buffer/Queue rồi đẩy ra UART.', hours: 3, due: '2026-12-05', priority: 'P0', dep: 'T1.4, T2.1', dod: 'ESP2 nhận được khung hợp lệ từ ESP1 và đẩy liên tục ra cổng USB-UART.', owner: 'TV2', status: 'Chưa làm' },
+  { id: 't9', code: 'T2.3', phase: 'GĐ2', name: 'Tích hợp luồng 1 chiều End-to-End', desc: 'Ghép nối toàn bộ tuyến Cảm biến → ESP1 → SPI → ESP2 → UART → PC Python; xử lý lỗi lệch byte nếu có.', hours: 2.5, due: '2026-12-06', priority: 'P0', dep: 'T1.5, T2.2', dod: 'Chạy liên tục 5 phút ở 50 Hz: tỷ lệ mất gói < 0,5%, số liệu trên PC khớp cảm biến thật.', owner: 'TV1 + TV2', status: 'Chưa làm' },
+  { id: 't10', code: 'T2.4', phase: 'GĐ2', name: 'Firmware ESP1 – BLE Advertising (1 Hz)', desc: 'Cấu hình NimBLE phát gói ADV_NONCONN_IND chứa RPM, Nhiệt độ và cờ lỗi mỗi 1 giây.', hours: 2.5, due: '2026-12-06', priority: 'P0', dep: 'T2.1', dod: 'Điện thoại mở app nRF Connect quét thấy thiết bị và đọc đúng payload hex cập nhật mỗi giây.', owner: 'TV1', status: 'Chưa làm' },
+  { id: 't11', code: 'T2.5', phase: 'GĐ2', name: 'Báo cáo Chương 3 (Thiết kế hệ thống)', desc: 'Viết đặc tả cấu trúc khung 32 byte, lưu đồ thuật toán ESP1/ESP2 và chụp ảnh mạch thực tế.', hours: 3, due: '2026-12-06', priority: 'P1', dep: 'T2.3', dod: 'Xong Chương 3 kèm bảng mô tả từng byte của Binary Frame và ảnh mạch rõ nét.', owner: 'TV3', status: 'Chưa làm' },
+  // GĐ3
+  { id: 't12', code: 'T3.1', phase: 'GĐ3', name: 'Firmware ESP2 – DTC State Machine', desc: 'Viết logic kiểm tra ngưỡng + chống nhiễu Debounce 2s để sinh 4 mã lỗi (P0118, P0219, C0035, U0100) và bật LED MIL.', hours: 3, due: '2026-12-07', priority: 'P0', dep: 'T2.2', dod: 'Vặn quá nhiệt >2s tự bật P0118 + đèn MIL; rút dây ESP1 quá 1s tự sinh U0100.', owner: 'TV2', status: 'Chưa làm' },
+  { id: 't13', code: 'T3.2', phase: 'GĐ3', name: 'Điều khiển 2 chiều (Full-Duplex)', desc: 'Truyền lệnh Clear DTC và Set Sample Rate (10/20/50 Hz) từ PC → UART → ESP2 → SPI MOSI → ESP1.', hours: 3, due: '2026-12-07', priority: 'P0', dep: 'T2.3, T3.1', dod: 'Bấm Clear trên PC tắt đèn MIL trong <200 ms; đổi tần số lấy mẫu có hiệu lực ngay trên ESP1.', owner: 'TV1 + TV2', status: 'Chưa làm' },
+  { id: 't14', code: 'T3.3', phase: 'GĐ3', name: 'Bơm lỗi (Fault Injection) & NVS Flash', desc: 'Lập trình nút bấm trên ESP1 giả lập lỗi sự cố / đảo 1 bit CRC để test Gateway; lưu DTC vào Flash NVS nếu dư giờ.', hours: 2, due: '2026-12-08', priority: 'P1', dep: 'T3.2', dod: 'Bấm nút bơm lỗi CRC thì Gateway chặn 100% gói hỏng, không đẩy rác lên PC.', owner: 'TV1', status: 'Chưa làm' },
+  { id: 't15', code: 'T3.4', phase: 'GĐ3', name: 'Hoàn thiện Dashboard Python & SQLite/CSV', desc: 'Làm giao diện hiển thị đồng hồ/biểu đồ live, bảng mã DTC, nút Clear/Set Rate, tự lưu SQLite và xuất CSV.', hours: 3, due: '2026-12-08', priority: 'P1', dep: 'T3.2', dod: 'Giao diện chạy mượt không đơ; xuất được file CSV lịch sử Telemetry & bảng DTC.', owner: 'TV2', status: 'Chưa làm' },
+  { id: 't16', code: 'T3.5', phase: 'GĐ3', name: 'Báo cáo Chương 4 & Bảng kịch bản Test', desc: 'Viết phần triển khai phần mềm (Firmware + Python) và soạn sẵn mẫu bảng kết quả 5 kịch bản kiểm thử (TC-01..TC-05).', hours: 3, due: '2026-12-08', priority: 'P1', dep: 'T3.4', dod: 'Xong Chương 4 và file checklist kiểm thử sẵn sàng đo đạc vào ngày hôm sau.', owner: 'TV3', status: 'Chưa làm' },
+  // GĐ4
+  { id: 't17', code: 'T4.1', phase: 'GĐ4', name: 'Thực thi Kiểm thử & Đo KPI', desc: 'Chạy đủ 5 kịch bản (CRC/Fault Injection, Debounce DTC, Timeout U0100, 2-chiều, BLE); đo Packet Loss & Latency, chụp ảnh màn hình.', hours: 2.5, due: '2026-12-09', priority: 'P0', dep: 'T3.3, T3.4, T3.5', dod: 'Có đầy đủ số liệu thực đo điền vào bảng KPI (Packet Loss <0,5%, CRC detect 100%).', owner: 'TV2 + TV3', status: 'Chưa làm' },
+  { id: 't18', code: 'T4.2', phase: 'GĐ4', name: 'Stress test & Dọn code chuẩn Portfolio', desc: 'Chạy liên tục 30 phút kiểm tra Watchdog/rò bộ nhớ; tách file sạch, comment tiếng Anh và viết README.md trên GitHub.', hours: 2.5, due: '2026-12-09', priority: 'P1', dep: 'T4.1', dod: 'Repo GitHub sạch sẽ, đầy đủ sơ đồ khối + hướng dẫn chạy để gắn thẳng vào CV nộp Bosch.', owner: 'TV1 + TV2', status: 'Chưa làm' },
+  { id: 't19', code: 'T4.3', phase: 'GĐ4', name: '[VÙNG ĐỆM 15%] Sửa lỗi & Quay video dự phòng', desc: 'Xử lý mọi lỗi vặt còn sót, gia cố dây nối chắc chắn trên đế, quay 1 video demo nét trọn vẹn các tính năng.', hours: 3, due: '2026-12-10', priority: 'P0', dep: 'T4.1, T4.2', dod: 'Mạch chạy ổn định nhiều lần bật/tắt liên tiếp; có sẵn video phòng rủi ro lúc bảo vệ.', owner: 'TV1 + TV2', status: 'Chưa làm' },
+  { id: 't20', code: 'T4.4', phase: 'GĐ4', name: 'Hoàn thiện Báo cáo cuối & Slide', desc: 'Viết Chương 5 (Kết quả & Đánh giá), soát lỗi trình bày/chính tả, xuất PDF báo cáo và hoàn thiện Slide bảo vệ (10–12 trang).', hours: 3, due: '2026-12-10', priority: 'P0', dep: 'T4.1', dod: 'File báo cáo PDF và Slide hoàn chỉnh, đã được cả 3 thành viên đọc duyệt.', owner: 'TV3', status: 'Chưa làm' },
+  { id: 't21', code: 'T4.5', phase: 'GĐ4', name: 'Tổng duyệt & Nộp đồ án', desc: 'Tập thuyết trình 15 phút, ôn bộ câu hỏi kỹ thuật (Struct padding, Endianness, DMA, Race Condition) và nộp bài đúng hạn.', hours: 2, due: '2026-12-11', priority: 'P0', dep: 'T4.3, T4.4', dod: 'Cả nhóm nắm rõ kiến trúc hệ thống; nộp thành công toàn bộ sản phẩm trước giờ chốt thứ 6.', owner: 'Cả nhóm', status: 'Chưa làm' }
+];
+
+const INITIAL_CODE_FILES = [
+  { id: 'f1', path: 'common/protocol.h', status: 'Đã xong', role: 'Hợp đồng giao tiếp dùng chung ESP1/ESP2: struct auto_frame_t 32 byte (packed, static_assert), mã lệnh MSG_*, bitmask 4 mã DTC và hàm calc_crc16_ccitt().' },
+  { id: 'f2', path: 'esp1_ecu/src/main.cpp', status: 'Đang hoàn thiện', role: 'Firmware ECU: đọc MPU6050 (I2C 400kHz), 2 biến trở ADC1, nút Fault ở 50 Hz (vTaskDelayUntil) → Queue[1] → SPI2 Slave DMA + DRDY. Chưa có BLE & xử lý lệnh rx_buf.' },
+  { id: 'f3', path: 'esp2_gateway/src/main.cpp', status: 'Đang hoàn thiện', role: 'Firmware Gateway: ngắt DRDY → SPI Master 1 MHz → check CRC-16 → LED MIL → Queue[16] → UART0. Đang để DEBUG_TEXT_MODE=1; chưa có DTC Debounce 2s & UART RX.' },
+  { id: 'f4', path: 'pc_host/protocol.py', status: 'Bản test', role: 'Codec Python khớp 1-1 với protocol.h (<BBHIHhhhhHB8sHB) + CRC-16. Hiện mới có self-test pack/unpack giả lập, chưa có PySerial & Dashboard.' },
+  { id: 'f5', path: 'esp1/esp2 platformio.ini', status: 'Đã xong', role: 'Cấu hình PlatformIO cho MKE-K01 ESP32-S3 N4: ép Flash 4MB, default.csv, tắt USB CDC (ARDUINO_USB_CDC_ON_BOOT=0) ra CH343P, include ../common.' }
+];
+
+const INITIAL_NEXT_STEPS = [
+  { id: 's1', title: 'Thông tuyến 1 chiều End-to-End sang Python', tasks: 'T1.5, T2.2, T2.3', priority: 'P0', done: false, detail: 'Viết pc_host/serial_monitor.py dùng PySerial + bộ đệm trượt tách khung 0xAA..0x55; đổi DEBUG_TEXT_MODE = 0 trên ESP2 và chạy test 5 phút ở 50 Hz (<0,5% mất gói).' },
+  { id: 's2', title: 'Hoàn thiện DTC State Machine & Điều khiển 2 chiều', tasks: 'T3.1, T3.2', priority: 'P0', done: false, detail: 'Trên ESP2 thêm Debounce 2s cho P0118/P0219, kích hoạt ngay C0035, gửi gói U0100 khi timeout 1s. Thêm vUartRxTask nhận lệnh PC → gửi qua SPI MOSI (tx_buf) → ESP1 đọc rx_buf thực thi.' },
+  { id: 's3', title: 'Thêm BLE Advertising 1 Hz & Dựng Dashboard Python', tasks: 'T2.4, T3.4', priority: 'P1', done: false, detail: 'Tích hợp NimBLE (ADV_NONCONN_IND) trên ESP1 và test bằng nRF Connect; dựng GUI Python (CustomTkinter/PyQt6) + lưu SQLite/CSV trước mốc Code Freeze 08/12.' }
+];
+
+const INITIAL_KNOWLEDGE = [
+  { id: 'k1', group: 'DONE', tag: 'FreeRTOS', title: 'FreeRTOS Task + Queue + vTaskDelayUntil vs. loop() & delay()', mastered: false, content: 'delay(20) cộng dồn thời gian xử lý nên làm trôi chu kỳ lấy mẫu (jitter). vTaskDelayUntil() giữ chuẩn 20 ms (50 Hz). Tách Task lên Core 0/1 và giao tiếp qua Queue giúp đọc cảm biến không bị block khi SPI chờ và tránh Race Condition.' },
+  { id: 'k2', group: 'DONE', tag: 'Protocol', title: 'struct __attribute__((packed)) 32 byte, Little-Endian & static_assert', mastered: false, content: 'Tắt Struct Padding của trình biên dịch để khung dữ liệu khít đúng 32 byte (chia hết cho 4 byte cho SPI DMA ESP32-S3) và khớp 1-1 với Python struct.unpack("<BBHIHhhhhHB8sHB"). static_assert khóa kích thước ngay lúc compile.' },
+  { id: 'k3', group: 'DONE', tag: 'CRC-16', title: 'Nguyên lý CRC-16/CCITT-FALSE (Poly 0x1021, Init 0xFFFF)', mastered: false, content: 'Chia đa thức nhị phân trên 29 byte đầu (byte 0..28, trước trường crc16) để phát hiện sai lệch dù chỉ 1 bit trên đường dây SPI/UART — mạnh hơn hẳn Checksum cộng đơn giản.' },
+  { id: 'k4', group: 'DONE', tag: 'I2C / MPU6050', title: 'Đọc thanh ghi MPU6050 qua I2C 400 kHz', mastered: false, content: 'Địa chỉ 0x68; ghi 0x00 vào thanh ghi PWR_MGMT_1 (0x6B) để đánh thức cảm biến; đọc liên tiếp 6 byte từ 0x3B (Big-Endian) rồi chia 16384 LSB/g (thang ±2g) nhân 1000 để ra đơn vị milli-g.' },
+  { id: 'k5', group: 'DONE', tag: 'SPI DMA', title: 'SPI Slave DMA + Chân DRDY + Binary Semaphore (FromISR)', mastered: false, content: 'DMA truyền 32 byte trực tiếp từ vùng nhớ MALLOC_CAP_DMA không tốn CPU. Vì SPI Slave không tự phát clock, ESP1 kéo DRDY lên HIGH báo ESP2; ngắt ngoài ESP2 chỉ gọi xSemaphoreGiveFromISR() để đánh thức Task xử lý an toàn.' },
+  { id: 'k6', group: 'DONE', tag: 'ESP32-S3', title: 'Vì sao phải né GPIO35–37 và ADC2 trên ESP32-S3?', mastered: false, content: 'GPIO35–37 dùng nội bộ cho bus Octal Flash/PSRAM trên một số module ESP32-S3. ADC2 dùng chung phần cứng với Wi-Fi/BLE nên sẽ lỗi khi bật BLE Advertising → bắt buộc cắm biến trở vào ADC1 (GPIO1, GPIO2).' },
+  { id: 'k7', group: 'UPCOMING', tag: 'BLE', title: 'BLE Advertising (ADV_NONCONN_IND) bằng NimBLE', mastered: false, content: 'Phát gói quảng bá không kết nối 1 Hz chứa RPM, Nhiệt độ và cờ DTC trong trường Manufacturer Specific Data (trong giới hạn 31 byte payload), để điện thoại mở nRF Connect đọc ngay không cần ghép nối.' },
+  { id: 'k8', group: 'UPCOMING', tag: 'DTC', title: 'DTC State Machine + Debounce 2s & Latching', mastered: false, content: 'Trạng thái NORMAL → PENDING (đếm liên tục vượt ngưỡng ≥ 2000 ms để chống nhiễu) → CONFIRMED (chốt lỗi + sáng đèn MIL cho tới khi có lệnh Clear DTC). C0035 (sốc >2.5g) kích hoạt ngay; U0100 kích hoạt khi mất DRDY >1s.' },
+  { id: 'k9', group: 'UPCOMING', tag: 'Full-Duplex', title: 'Truyền lệnh 2 chiều Full-Duplex qua SPI MOSI', mastered: false, content: 'SPI luôn song công: khi ESP2 cấp clock đọc 32 byte Telemetry trên MISO, đồng thời 32 byte lệnh (Clear DTC / Set Rate) trong tx_buf của ESP2 được đẩy sang rx_buf của ESP1 trên MOSI trong cùng một giao dịch.' },
+  { id: 'k10', group: 'UPCOMING', tag: 'Python', title: 'PySerial Stream Framing (Re-sync 0xAA..0x55) & SQLite', mastered: false, content: 'UART là luồng byte liên tục nên cần buffer trượt tìm 0xAA, kiểm đủ 32 byte + 0x55 + CRC để tự đồng bộ lại nếu lệch byte. Chạy Serial ở thread riêng và ghi SQLite theo lô (batch commit) để GUI không bị đơ.' }
+];
+
+const INITIAL_QA = [
+  { id: 'q1', topic: 'FreeRTOS', ref: 'esp1 & esp2 main.cpp', mastered: false, question: 'Tại sao trên ESP1 bạn tạo xTelemetryQueue kích thước 1 và dùng xQueueOverwrite(), còn trên ESP2 lại tạo xUartTxQueue kích thước 16 và dùng xQueueSend(..., 0)?', answer: 'Trên ESP1, ta chỉ cần dữ liệu cảm biến mới nhất nên Queue size 1 + xQueueOverwrite() giúp vSensorTask không bao giờ bị block và luôn giữ mẫu tươi nhất. Trên ESP2, UART (115200 bps) có thể chậm từng đợt so với SPI (1 MHz) nên cần đệm 16 gói để làm mượt lưu lượng; timeout 0 để không làm treo vSpiMasterTask nếu UART nghẽn.' },
+  { id: 'q2', topic: 'Protocol/CRC', ref: 'common/protocol.h', mastered: false, question: 'Tại sao hàm calc_crc16_ccitt((const uint8_t *)&frame, 29) lại truyền độ dài là 29 chứ không phải 32?', answer: 'Khung auto_frame_t dài 32 byte: byte 0..28 (29 byte) là SOF + Payload + reserved; byte 29..30 là chính trường crc16; byte 31 là EOF (0x55). Chỉ tính CRC trên 29 byte trước trường crc16 để tránh đưa giá trị CRC cũ/rác vào phép tính.' },
+  { id: 'q3', topic: 'SPI/DMA', ref: 'esp1_ecu/src/main.cpp', mastered: false, question: 'Trong esp1_ecu, gọi digitalWrite(PIN_SPI_DRDY, HIGH) bên trong callback spi_post_setup_cb có gắn IRAM_ATTR tiềm ẩn rủi ro gì?', answer: 'Callback chạy trong ngữ cảnh ngắt (ISR), còn digitalWrite() của Arduino nằm trên Flash (không nằm trong IRAM). Nếu sau này ghi Flash NVS làm tắt Flash Cache đúng lúc ngắt SPI nổ ra, gọi digitalWrite() có thể gây Cache Disabled Crash. Cách chuẩn ESP-IDF là dùng gpio_set_level() (nằm sẵn trong IRAM).' },
+  { id: 'q4', topic: 'DTC/BLE/PC', ref: 'esp2_gateway/src/main.cpp', mastered: false, question: 'Ở ESP2 (vSpiMasterTask), tại sao xSemaphoreTake(xDrdySem, pdMS_TO_TICKS(1000)) chọn timeout 1000 ms và cơ chế này phát hiện lỗi gì?', answer: 'Ở tần số thấp nhất (10 Hz), tối đa 100 ms ESP1 sẽ kéo DRDY 1 lần. Nếu quá 1000 ms không có cạnh lên DRDY tức là ESP1 treo/mất nguồn/đứt dây → nhảy vào nhánh else bật LED MIL và sinh mã lỗi mất kết nối ECU (U0100).' },
+  { id: 'q5', topic: 'SPI/DMA', ref: 'esp1_ecu/src/main.cpp', mastered: false, question: 'Trong ESP1, spi_slave_transmit() có timeout 200 ms. Chuyện gì xảy ra nếu rút dây nối sang ESP2?', answer: 'Thay vì treo vĩnh viễn (portMAX_DELAY), hàm trả về ESP_ERR_TIMEOUT sau 200 ms để vSpiSlaveTask không bị chết kẹt, tiếp tục vòng lặp nạp gói cảm biến mới nhất và sẵn sàng đồng bộ lại ngay khi cắm dây ESP2.' },
+  { id: 'q6', topic: 'DTC/BLE/PC', ref: 'esp2_gateway/src/main.cpp', mastered: false, question: 'Nếu quên đổi #define DEBUG_TEXT_MODE 1 sang 0 trên ESP2 mà chạy code Python đọc Serial thì điều gì xảy ra?', answer: 'Khi DEBUG_TEXT_MODE = 1, ESP2 xuất chuỗi ASCII log (1/10 gói) thay vì khung nhị phân 32 byte 0xAA..0x55. Bộ decoder Python sẽ không tìm thấy khung hợp lệ và báo lỗi delimiter/CRC liên tục.' },
+  { id: 'q7', topic: 'Hardware/ESP32-S3', ref: 'esp1_ecu/src/main.cpp', mastered: false, question: 'Tại sao biến g_sample_rate_hz trong ESP1 phải khai báo từ khóa volatile?', answer: 'Biến này được đọc liên tục trong vSensorTask (Core 1) nhưng sẽ bị thay đổi bởi vSpiSlaveTask (Core 0) khi nhận lệnh MSG_CMD_SETRATE. volatile ngăn trình biên dịch cache biến vào thanh ghi CPU, bắt buộc luôn đọc giá trị mới nhất từ RAM.' }
+];
+
+let state = loadState();
+let dragSrcId = null;
+
+function getTodayStr() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateVN(iso) {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.tasks)) {
+        if (!Array.isArray(parsed.codeFiles)) parsed.codeFiles = JSON.parse(JSON.stringify(INITIAL_CODE_FILES));
+        if (!Array.isArray(parsed.nextSteps)) parsed.nextSteps = JSON.parse(JSON.stringify(INITIAL_NEXT_STEPS));
+        if (!Array.isArray(parsed.knowledge)) parsed.knowledge = JSON.parse(JSON.stringify(INITIAL_KNOWLEDGE));
+        if (!Array.isArray(parsed.qaList)) parsed.qaList = JSON.parse(JSON.stringify(INITIAL_QA));
+        return parsed;
+      }
+    }
+  } catch (e) {}
+  return {
+    deadline: '2026-12-11',
+    tasks: JSON.parse(JSON.stringify(INITIAL_TASKS)),
+    logs: [],
+    milestones: JSON.parse(JSON.stringify(INITIAL_MILESTONES)),
+    codeFiles: JSON.parse(JSON.stringify(INITIAL_CODE_FILES)),
+    nextSteps: JSON.parse(JSON.stringify(INITIAL_NEXT_STEPS)),
+    knowledge: JSON.parse(JSON.stringify(INITIAL_KNOWLEDGE)),
+    qaList: JSON.parse(JSON.stringify(INITIAL_QA))
+  };
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tabId));
+  renderAll();
+}
+
+function isOverdue(task, today) {
+  return task.status !== 'Xong' && task.due < today;
+}
+
+function daysBetween(d1Str, d2Str) {
+  const a = new Date(d1Str + 'T00:00:00');
+  const b = new Date(d2Str + 'T00:00:00');
+  return Math.round((b - a) / (1000 * 60 * 60 * 24));
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ==================== RENDER OVERVIEW ====================
+function renderOverview() {
+  const today = getTodayStr();
+  document.getElementById('todayLabel').textContent = formatDateVN(today);
+
+  const total = state.tasks.length;
+  const doneTasks = state.tasks.filter(t => t.status === 'Xong');
+  const pct = total ? Math.round((doneTasks.length / total) * 100) : 0;
+
+  const totalHours = state.tasks.reduce((s, t) => s + Number(t.hours || 0), 0);
+  const doneHours = doneTasks.reduce((s, t) => s + Number(t.hours || 0), 0);
+
+  const daysLeft = daysBetween(today, state.deadline);
+  const overdue = state.tasks.filter(t => isOverdue(t, today));
+  const blocked = state.tasks.filter(t => t.status === 'Bị kẹt');
+  const alertSet = new Set([...overdue.map(t => t.id), ...blocked.map(t => t.id)]);
+
+  document.getElementById('statPct').textContent = pct + '%';
+  document.getElementById('statProgBar').style.width = pct + '%';
+  document.getElementById('statTaskFrac').textContent = `${doneTasks.length} / ${total} đầu việc hoàn thành`;
+
+  const daysEl = document.getElementById('statDaysLeft');
+  if (daysLeft > 0) {
+    daysEl.textContent = daysLeft + ' ngày';
+    daysEl.style.color = daysLeft <= 2 ? 'var(--danger)' : 'var(--primary)';
+  } else if (daysLeft === 0) {
+    daysEl.textContent = 'Hôm nay!';
+    daysEl.style.color = 'var(--danger)';
+  } else {
+    daysEl.textContent = `Quá ${Math.abs(daysLeft)} ngày`;
+    daysEl.style.color = 'var(--danger)';
+  }
+
+  document.getElementById('statHours').textContent = `${doneHours}h / ${totalHours}h`;
+  const loggedHours = state.logs.reduce((s, l) => s + Number(l.hours || 0), 0);
+  document.getElementById('statHoursSub').textContent = `Nhật ký đã ghi: ${loggedHours}h`;
+
+  document.getElementById('statAlertCount').textContent = alertSet.size;
+  document.getElementById('statAlertSub').textContent = `${overdue.length} quá hạn • ${blocked.length} bị kẹt`;
+
+  // Phase progress
+  const phaseHtml = PHASES.map(ph => {
+    const pTasks = state.tasks.filter(t => t.phase === ph.id);
+    const pDone = pTasks.filter(t => t.status === 'Xong').length;
+    const pPct = pTasks.length ? Math.round((pDone / pTasks.length) * 100) : 0;
+    return `
+      <div class="phase-row">
+        <div class="phase-head">
+          <span>${ph.name} <span style="color:var(--muted);font-weight:400;">(${ph.range})</span></span>
+          <span>${pDone}/${pTasks.length} (${pPct}%)</span>
+        </div>
+        <div class="prog-track"><div class="prog-fill" style="width:${pPct}%"></div></div>
+      </div>`;
+  }).join('');
+  document.getElementById('phaseProgressContainer').innerHTML = phaseHtml;
+
+  // Member progress
+  const members = ['TV1', 'TV2', 'TV3', 'Cả nhóm'];
+  const memHtml = members.map(m => {
+    const mTasks = state.tasks.filter(t => t.owner.includes(m));
+    const mDone = mTasks.filter(t => t.status === 'Xong').length;
+    const mPct = mTasks.length ? Math.round((mDone / mTasks.length) * 100) : 0;
+    return `
+      <div class="phase-row">
+        <div class="phase-head">
+          <span>${m}</span>
+          <span>${mDone}/${mTasks.length} việc (${mPct}%)</span>
+        </div>
+        <div class="prog-track"><div class="prog-fill" style="width:${mPct}%; background:linear-gradient(90deg,#2563EB,#0F766E)"></div></div>
+      </div>`;
+  }).join('');
+  document.getElementById('memberProgressContainer').innerHTML = memHtml;
+
+  // Overdue & Blocked list
+  const urgentTasks = state.tasks.filter(t => alertSet.has(t.id));
+  document.getElementById('overdueList').innerHTML = urgentTasks.length
+    ? urgentTasks.map(t => `
+      <div class="mini-item overdue">
+        <div>
+          <div class="mini-title">${escapeHtml(t.code)} – ${escapeHtml(t.name)}</div>
+          <div class="mini-meta">Hạn: ${formatDateVN(t.due)} • ${escapeHtml(t.owner)} • ${t.status}</div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="quickMarkDone('${t.id}')">✓ Xong</button>
+      </div>`).join('')
+    : `<p style="font-size:0.85rem; color:var(--success); font-weight:600;">🎉 Tuyệt vời! Không có đầu việc nào quá hạn hay bị kẹt.</p>`;
+
+  // Today / Next up tasks
+  let todayTasks = state.tasks.filter(t => t.status !== 'Xong' && t.due === today);
+  let headingNote = '';
+  if (!todayTasks.length) {
+    todayTasks = state.tasks.filter(t => t.status !== 'Xong' && t.due > today).sort((a,b) => a.due.localeCompare(b.due)).slice(0, 4);
+    if (todayTasks.length) headingNote = '<div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;">Không còn việc đến hạn đúng hôm nay. Gợi ý làm sớm các việc kế tiếp:</div>';
+  }
+  document.getElementById('todayList').innerHTML = todayTasks.length
+    ? headingNote + todayTasks.map(t => `
+      <div class="mini-item today">
+        <div>
+          <div class="mini-title">${escapeHtml(t.code)} – ${escapeHtml(t.name)}</div>
+          <div class="mini-meta">Hạn: ${formatDateVN(t.due)} • ${t.hours}h • ${escapeHtml(t.owner)} • <span class="pill pill-${t.priority.toLowerCase()}">${t.priority}</span></div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="quickMarkDone('${t.id}')">✓ Xong</button>
+      </div>`).join('')
+    : `<p style="font-size:0.85rem; color:var(--success); font-weight:600;">✅ Tất cả đầu việc đã hoàn thành!</p>`;
+}
+
+function quickMarkDone(id) {
+  const t = state.tasks.find(x => x.id === id);
+  if (t) {
+    t.status = 'Xong';
+    saveState();
+    renderAll();
+    showToast(`Đã đánh dấu xong: ${t.code}`);
+  }
+}
+
+// ==================== RENDER TASKS ====================
+function renderTasks() {
+  const today = getTodayStr();
+  const q = document.getElementById('searchTask').value.trim().toLowerCase();
+  const fPhase = document.getElementById('filterPhase').value;
+  const fStatus = document.getElementById('filterStatus').value;
+  const fDue = document.getElementById('filterDue').value;
+  const fMem = document.getElementById('filterMember').value;
+
+  const filtered = state.tasks.filter(t => {
+    if (fPhase !== 'ALL' && t.phase !== fPhase) return false;
+    if (fStatus !== 'ALL' && t.status !== fStatus) return false;
+    if (fMem !== 'ALL' && !t.owner.includes(fMem)) return false;
+    if (fDue === 'OVERDUE' && !isOverdue(t, today)) return false;
+    if (fDue === 'TODAY' && t.due !== today) return false;
+    if (fDue === 'UPCOMING') {
+      const diff = daysBetween(today, t.due);
+      if (t.status === 'Xong' || diff < 0 || diff > 2) return false;
+    }
+    if (q) {
+      const blob = `${t.code} ${t.name} ${t.desc} ${t.owner} ${t.dod}`.toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const container = document.getElementById('taskListContainer');
+  if (!filtered.length) {
+    container.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);">Không tìm thấy đầu việc nào khớp bộ lọc.</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map((t, idx) => {
+    const statusClass = t.status === 'Xong' ? 'status-done' : t.status === 'Đang làm' ? 'status-doing' : t.status === 'Bị kẹt' ? 'status-blocked' : '';
+    const overdueTag = isOverdue(t, today) ? `<span class="pill pill-overdue">Quá hạn</span>` : (t.status !== 'Xong' && t.due === today ? `<span class="pill pill-today">Hôm nay</span>` : '');
+    return `
+      <div class="task-card ${statusClass}" draggable="true" data-id="${t.id}"
+           ondragstart="handleDragStart(event,'${t.id}')" ondragover="handleDragOver(event)"
+           ondragleave="handleDragLeave(event)" ondrop="handleDrop(event,'${t.id}')" ondragend="handleDragEnd(event)">
+        <div class="drag-handle" title="Kéo để đổi thứ tự">⋮⋮</div>
+        <input type="checkbox" class="task-check" ${t.status === 'Xong' ? 'checked' : ''} onchange="toggleTaskDone('${t.id}', this.checked)">
+        <div class="task-body">
+          <div class="task-top">
+            <span class="task-code">${escapeHtml(t.code)}</span>
+            <span class="pill pill-${t.priority.toLowerCase()}">${escapeHtml(t.priority)}</span>
+            <span class="pill pill-todo">${escapeHtml(t.phase)}</span>
+            <span class="pill pill-member">👤 ${escapeHtml(t.owner)}</span>
+            ${overdueTag}
+            <span class="task-name">${escapeHtml(t.name)}</span>
+          </div>
+          ${t.desc ? `<div class="task-desc">${escapeHtml(t.desc)}</div>` : ''}
+          ${t.dod ? `<div class="task-dod"><strong>Tiêu chí xong:</strong> ${escapeHtml(t.dod)}</div>` : ''}
+          <div class="task-meta-row">
+            <span>📅 Hạn: <strong>${formatDateVN(t.due)}</strong></span>
+            <span>⏱ Ước tính: <strong>${t.hours}h</strong></span>
+            <span>🔗 Phụ thuộc: <strong>${escapeHtml(t.dep || '—')}</strong></span>
+          </div>
+        </div>
+        <div class="task-controls">
+          <select class="status-select" onchange="changeTaskStatus('${t.id}', this.value)">
+            ${['Chưa làm', 'Đang làm', 'Xong', 'Bị kẹt'].map(st => `<option value="${st}" ${t.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+          </select>
+          <div class="task-btn-group">
+            <button class="btn btn-outline btn-sm" onclick="moveTask('${t.id}', -1)" title="Đẩy lên">↑</button>
+            <button class="btn btn-outline btn-sm" onclick="moveTask('${t.id}', 1)" title="Đẩy xuống">↓</button>
+            <button class="btn btn-outline btn-sm" onclick="openTaskModal('${t.id}')" title="Sửa">✎</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteTask('${t.id}')" title="Xóa">🗑</button>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function toggleTaskDone(id, checked) {
+  const t = state.tasks.find(x => x.id === id);
+  if (t) {
+    t.status = checked ? 'Xong' : 'Chưa làm';
+    saveState();
+    renderAll();
+  }
+}
+
+function changeTaskStatus(id, status) {
+  const t = state.tasks.find(x => x.id === id);
+  if (t) {
+    t.status = status;
+    saveState();
+    renderAll();
+    showToast(`${t.code} → ${status}`);
+  }
+}
+
+function moveTask(id, dir) {
+  const i = state.tasks.findIndex(x => x.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= state.tasks.length) return;
+  const [item] = state.tasks.splice(i, 1);
+  state.tasks.splice(j, 0, item);
+  saveState();
+  renderTasks();
+}
+
+function handleDragStart(e, id) {
+  dragSrcId = id;
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+function handleDragOver(e) {
+  e.preventDefault();
+  e.currentTarget.classList.add('drag-over');
+}
+function handleDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over');
+}
+function handleDrop(e, targetId) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  if (!dragSrcId || dragSrcId === targetId) return;
+  const fromIdx = state.tasks.findIndex(t => t.id === dragSrcId);
+  const toIdx = state.tasks.findIndex(t => t.id === targetId);
+  if (fromIdx < 0 || toIdx < 0) return;
+  const [moved] = state.tasks.splice(fromIdx, 1);
+  state.tasks.splice(toIdx, 0, moved);
+  saveState();
+  renderTasks();
+}
+function handleDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+  document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+}
+
+// ==================== TASK MODAL ====================
+function openTaskModal(id = null) {
+  const modal = document.getElementById('taskModal');
+  document.getElementById('taskForm').reset();
+  if (id) {
+    const t = state.tasks.find(x => x.id === id);
+    if (!t) return;
+    document.getElementById('taskModalTitle').textContent = `Sửa đầu việc ${t.code}`;
+    document.getElementById('editTaskId').value = t.id;
+    document.getElementById('tCode').value = t.code;
+    document.getElementById('tPhase').value = t.phase;
+    document.getElementById('tName').value = t.name;
+    document.getElementById('tDesc').value = t.desc || '';
+    document.getElementById('tHours').value = t.hours;
+    document.getElementById('tDue').value = t.due;
+    document.getElementById('tPriority').value = t.priority;
+    document.getElementById('tStatus').value = t.status;
+    document.getElementById('tOwner').value = t.owner;
+    document.getElementById('tDep').value = t.dep || '';
+    document.getElementById('tDod').value = t.dod || '';
+  } else {
+    document.getElementById('taskModalTitle').textContent = 'Thêm đầu việc mới';
+    document.getElementById('editTaskId').value = '';
+    document.getElementById('tDue').value = getTodayStr();
+    document.getElementById('tOwner').value = 'TV1';
+  }
+  modal.classList.add('open');
+}
+
+function closeTaskModal() {
+  document.getElementById('taskModal').classList.remove('open');
+}
+
+function saveTask(e) {
+  e.preventDefault();
+  const id = document.getElementById('editTaskId').value;
+  const data = {
+    code: document.getElementById('tCode').value.trim(),
+    phase: document.getElementById('tPhase').value,
+    name: document.getElementById('tName').value.trim(),
+    desc: document.getElementById('tDesc').value.trim(),
+    hours: parseFloat(document.getElementById('tHours').value) || 1,
+    due: document.getElementById('tDue').value,
+    priority: document.getElementById('tPriority').value,
+    status: document.getElementById('tStatus').value,
+    owner: document.getElementById('tOwner').value.trim(),
+    dep: document.getElementById('tDep').value.trim() || '—',
+    dod: document.getElementById('tDod').value.trim()
+  };
+  if (id) {
+    const idx = state.tasks.findIndex(x => x.id === id);
+    if (idx >= 0) state.tasks[idx] = { ...state.tasks[idx], ...data };
+    showToast(`Đã cập nhật ${data.code}`);
+  } else {
+    state.tasks.push({ id: 't_' + Date.now(), ...data });
+    showToast(`Đã thêm đầu việc ${data.code}`);
+  }
+  saveState();
+  closeTaskModal();
+  renderAll();
+}
+
+function deleteTask(id) {
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return;
+  if (!confirm(`Xóa đầu việc "${t.code} – ${t.name}"?`)) return;
+  state.tasks = state.tasks.filter(x => x.id !== id);
+  saveState();
+  renderAll();
+  showToast(`Đã xóa ${t.code}`);
+}
+
+// ==================== JOURNAL ====================
+function populateLogTaskDropdown() {
+  const sel = document.getElementById('logTaskId');
+  const current = sel.value;
+  sel.innerHTML = `<option value="">-- Việc chung / Không gắn đầu việc --</option>` +
+    state.tasks.map(t => `<option value="${t.id}">${escapeHtml(t.code)} – ${escapeHtml(t.name)}</option>`).join('');
+  if (current) sel.value = current;
+}
+
+function addLog(e) {
+  e.preventDefault();
+  const log = {
+    id: 'log_' + Date.now(),
+    date: document.getElementById('logDate').value,
+    taskId: document.getElementById('logTaskId').value,
+    member: document.getElementById('logMember').value,
+    hours: parseFloat(document.getElementById('logHours').value) || 1,
+    content: document.getElementById('logContent').value.trim(),
+    issue: document.getElementById('logIssue').value.trim(),
+    note: document.getElementById('logNote').value.trim()
+  };
+  state.logs.unshift(log);
+  saveState();
+  document.getElementById('logContent').value = '';
+  document.getElementById('logIssue').value = '';
+  document.getElementById('logNote').value = '';
+  renderAll();
+  showToast('Đã lưu nhật ký công việc!');
+}
+
+function deleteLog(id) {
+  if (!confirm('Xóa dòng nhật ký này?')) return;
+  state.logs = state.logs.filter(l => l.id !== id);
+  saveState();
+  renderAll();
+  showToast('Đã xóa nhật ký.');
+}
+
+function renderLogs() {
+  populateLogTaskDropdown();
+  const fMem = document.getElementById('filterLogMember').value;
+  const filtered = state.logs
+    .filter(l => fMem === 'ALL' || l.member === fMem)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+  const container = document.getElementById('journalTimeline');
+  if (!filtered.length) {
+    container.innerHTML = `<p style="font-size:0.86rem; color:var(--muted); text-align:center; padding:16px 0;">Chưa có nhật ký nào. Hãy ghi lại việc đầu tiên nhóm làm hôm nay ở khung phía trên!</p>`;
+    return;
+  }
+
+  const grouped = {};
+  filtered.forEach(l => {
+    if (!grouped[l.date]) grouped[l.date] = [];
+    grouped[l.date].push(l);
+  });
+
+  container.innerHTML = `<div class="timeline">` + Object.keys(grouped).sort((a,b) => b.localeCompare(a)).map(date => {
+    const items = grouped[date];
+    const dayHours = items.reduce((s, x) => s + Number(x.hours || 0), 0);
+    return `
+      <div class="tl-day">
+        <div class="tl-date">📅 ${formatDateVN(date)} <span class="pill pill-todo">Tổng ${dayHours}h</span></div>
+        ${items.map(l => {
+          const task = state.tasks.find(t => t.id === l.taskId);
+          const taskBadge = task ? `<span class="task-code">${escapeHtml(task.code)} – ${escapeHtml(task.name)}</span>` : `<span class="pill pill-todo">Việc chung</span>`;
+          return `
+            <div class="log-card">
+              <div class="log-head">
+                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                  <span class="pill pill-member">👤 ${escapeHtml(l.member)}</span>
+                  <span class="pill pill-done">⏱ ${l.hours}h</span>
+                  ${taskBadge}
+                </div>
+                <button class="btn btn-danger btn-sm" onclick="deleteLog('${l.id}')">Xóa</button>
+              </div>
+              <div class="log-content">${escapeHtml(l.content)}</div>
+              ${l.issue ? `<div class="log-issue"><strong>⚠️ Khó khăn:</strong> ${escapeHtml(l.issue)}</div>` : ''}
+              ${l.note ? `<div class="log-note">🔗 ${escapeHtml(l.note)}</div>` : ''}
+            </div>`;
+        }).join('')}
+      </div>`;
+  }).join('') + `</div>`;
+}
+
+// ==================== SCHEDULE & MILESTONES ====================
+function renderSchedule() {
+  const today = getTodayStr();
+  document.getElementById('milestonesOverview').innerHTML = state.milestones.map(m => {
+    const diff = daysBetween(today, m.date);
+    const diffTxt = diff > 0 ? `Còn ${diff} ngày` : diff === 0 ? 'Hôm nay!' : `Qua ${Math.abs(diff)} ngày`;
+    return `
+      <div class="ms-card ${m.isFinal ? 'final' : ''}">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+          <strong style="color:${m.isFinal ? 'var(--danger)' : 'var(--primary)'};">${escapeHtml(m.title)}</strong>
+          <span class="pill ${m.isFinal ? 'pill-overdue' : 'pill-doing'}">📅 ${formatDateVN(m.date)} (${diffTxt})</span>
+        </div>
+        <div style="font-size:0.83rem; color:#334155;">${escapeHtml(m.desc)}</div>
+      </div>`;
+  }).join('');
+
+  // Collect all dates from tasks + milestones
+  const dateMap = {};
+  state.milestones.forEach(m => {
+    if (!dateMap[m.date]) dateMap[m.date] = { milestones: [], tasks: [] };
+    dateMap[m.date].milestones.push(m);
+  });
+  state.tasks.forEach(t => {
+    if (!dateMap[t.due]) dateMap[t.due] = { milestones: [], tasks: [] };
+    dateMap[t.due].tasks.push(t);
+  });
+
+  const sortedDates = Object.keys(dateMap).sort();
+  document.getElementById('scheduleTimeline').innerHTML = sortedDates.map(d => {
+    const bucket = dateMap[d];
+    const isToday = d === today;
+    return `
+      <div class="tl-day">
+        <div class="tl-date">
+          ${formatDateVN(d)} ${isToday ? '<span class="pill pill-today">HÔM NAY</span>' : ''}
+        </div>
+        ${bucket.milestones.map(m => `
+          <div class="ms-card ${m.isFinal ? 'final' : ''}" style="padding:8px 12px; margin-bottom:6px;">
+            <strong>🏁 ${escapeHtml(m.title)}</strong> — <span style="font-size:0.82rem;">${escapeHtml(m.desc)}</span>
+          </div>`).join('')}
+        ${bucket.tasks.map(t => {
+          const stPill = t.status === 'Xong' ? 'pill-done' : t.status === 'Đang làm' ? 'pill-doing' : t.status === 'Bị kẹt' ? 'pill-blocked' : 'pill-todo';
+          return `
+            <div class="mini-item ${isOverdue(t, today) ? 'overdue' : ''}">
+              <div>
+                <div class="mini-title"><span class="task-code">${escapeHtml(t.code)}</span> ${escapeHtml(t.name)}</div>
+                <div class="mini-meta">${escapeHtml(t.phase)} • ${escapeHtml(t.owner)} • ${t.hours}h • ${escapeHtml(t.priority)}</div>
+              </div>
+              <span class="pill ${stPill}">${escapeHtml(t.status)}</span>
+            </div>`;
+        }).join('')}
+      </div>`;
+  }).join('');
+}
+
+// ==================== EXPORT / IMPORT / REPORT ====================
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `DoAn_Automotive_Gateway_Backup_${getTodayStr()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Đã xuất file sao lưu JSON!');
+}
+
+function importJSON(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!data || !Array.isArray(data.tasks)) throw new Error('Invalid');
+      state = {
+        deadline: data.deadline || '2026-12-11',
+        tasks: data.tasks,
+        logs: Array.isArray(data.logs) ? data.logs : [],
+        milestones: Array.isArray(data.milestones) ? data.milestones : JSON.parse(JSON.stringify(INITIAL_MILESTONES)),
+        codeFiles: Array.isArray(data.codeFiles) ? data.codeFiles : JSON.parse(JSON.stringify(INITIAL_CODE_FILES)),
+        nextSteps: Array.isArray(data.nextSteps) ? data.nextSteps : JSON.parse(JSON.stringify(INITIAL_NEXT_STEPS)),
+        knowledge: Array.isArray(data.knowledge) ? data.knowledge : JSON.parse(JSON.stringify(INITIAL_KNOWLEDGE)),
+        qaList: Array.isArray(data.qaList) ? data.qaList : JSON.parse(JSON.stringify(INITIAL_QA))
+      };
+      saveState();
+      renderAll();
+      showToast('Đã khôi phục dữ liệu từ file JSON!');
+    } catch (err) {
+      alert('File JSON không hợp lệ. Vui lòng kiểm tra lại.');
+    }
+    e.target.value = '';
+  };
+  reader.readAsText(file);
+}
+
+function resetDefaultData() {
+  if (!confirm('Khôi phục lại toàn bộ kế hoạch ban đầu? (Nhật ký hiện tại sẽ bị xóa nếu bạn chưa Xuất JSON sao lưu)')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  state = loadState();
+  renderAll();
+  showToast('Đã khôi phục kế hoạch mặc định!');
+}
+
+function generateReportText() {
+  const today = getTodayStr();
+  const doneCount = state.tasks.filter(t => t.status === 'Xong').length;
+  const totalCount = state.tasks.length;
+  const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
+  const blocked = state.tasks.filter(t => t.status === 'Bị kẹt');
+  const overdue = state.tasks.filter(t => isOverdue(t, today));
+
+  let lines = [];
+  lines.push('========================================================');
+  lines.push('BÁO CÁO TIẾN ĐỘ & NHẬT KÝ ĐỒ ÁN');
+  lines.push('Đề tài: Hệ thống mô phỏng ECU ô tô & Chẩn đoán lỗi (Automotive Telemetry Gateway)');
+  lines.push(`Ngày xuất báo cáo: ${formatDateVN(today)} | Hạn nộp cuối: ${formatDateVN(state.deadline)}`);
+  lines.push(`Tiến độ chung: ${doneCount}/${totalCount} đầu việc (${pct}%)`);
+  lines.push('========================================================\n');
+
+  lines.push('1. TÓM TẮT THEO GIAI ĐOẠN:');
+  PHASES.forEach(ph => {
+    const pt = state.tasks.filter(t => t.phase === ph.id);
+    const pd = pt.filter(t => t.status === 'Xong').length;
+    lines.push(`- ${ph.name}: ${pd}/${pt.length} việc xong`);
+  });
+
+  if (overdue.length || blocked.length) {
+    lines.push('\n2. CÁC VIỆC QUÁ HẠN / BỊ KẸT:');
+    overdue.forEach(t => lines.push(`- [QUÁ HẠN ${formatDateVN(t.due)}] ${t.code} (${t.owner}): ${t.name} [${t.status}]`));
+    blocked.forEach(t => lines.push(`- [BỊ KẸT] ${t.code} (${t.owner}): ${t.name}`));
+  }
+
+  lines.push('\n3. NHẬT KÝ CÔNG VIỆC CHI TIẾT:');
+  if (!state.logs.length) {
+    lines.push('(Chưa có dòng nhật ký nào được ghi.)');
+  } else {
+    const sortedLogs = [...state.logs].sort((a, b) => a.date.localeCompare(b.date));
+    sortedLogs.forEach(l => {
+      const task = state.tasks.find(t => t.id === l.taskId);
+      const tLabel = task ? `${task.code} - ${task.name}` : 'Việc chung';
+      lines.push(`\n[${formatDateVN(l.date)}] ${l.member} (${l.hours}h) | ${tLabel}`);
+      lines.push(`  • Đã làm: ${l.content}`);
+      if (l.issue) lines.push(`  • Khó khăn: ${l.issue}`);
+      if (l.note) lines.push(`  • Ghi chú/Link: ${l.note}`);
+    });
+  }
+  return lines.join('\n');
+}
+
+function openExportReportModal() {
+  document.getElementById('exportTextarea').value = generateReportText();
+  document.getElementById('exportModal').classList.add('open');
+}
+
+function closeExportModal() {
+  document.getElementById('exportModal').classList.remove('open');
+}
+
+function copyReportText() {
+  const ta = document.getElementById('exportTextarea');
+  ta.select();
+  navigator.clipboard.writeText(ta.value).then(() => showToast('Đã copy toàn bộ nhật ký!'));
+}
+
+function downloadReportTxt() {
+  const text = document.getElementById('exportTextarea').value;
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Nhat_Ky_Do_An_${getTodayStr()}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Đã tải file báo cáo .txt!');
+}
+
+// ==================== STATUS & COMPARISON TAB ====================
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+function renderStatusTab() {
+  // 1. Code files table
+  const tbody = document.getElementById('codeFilesTbody');
+  if (tbody) {
+    tbody.innerHTML = state.codeFiles.map(f => {
+      const pillCls = f.status === 'Đã xong' ? 'pill-done' : f.status === 'Đang hoàn thiện' ? 'pill-doing' : 'pill-p1';
+      return `
+        <tr>
+          <td><span class="code-inline">${escapeHtml(f.path)}</span></td>
+          <td>${escapeHtml(f.role)}</td>
+          <td><span class="pill ${pillCls}">${escapeHtml(f.status)}</span></td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-outline btn-sm" onclick="openFileModal('${f.id}')" title="Sửa">✎</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteCodeFile('${f.id}')" title="Xóa">🗑</button>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+
+  // 2. Progress comparison (live from state.tasks)
+  const doneList = state.tasks.filter(t => t.status === 'Xong');
+  const doingList = state.tasks.filter(t => t.status === 'Đang làm' || t.status === 'Bị kẹt');
+  const todoList = state.tasks.filter(t => t.status === 'Chưa làm');
+  const renderCodeBadges = list => list.length
+    ? list.map(t => `<span class="task-code" title="${escapeHtml(t.name)}" style="margin:2px 4px 2px 0; display:inline-block;">${escapeHtml(t.code)}</span>`).join('')
+    : '<span style="color:var(--muted); font-size:0.8rem;">(Chưa có)</span>';
+
+  const cmp = document.getElementById('progressCompareContainer');
+  if (cmp) {
+    cmp.innerHTML = `
+      <table class="clean-table">
+        <thead>
+          <tr><th>Nhóm trạng thái</th><th>Số lượng</th><th>Mã đầu việc (di chuột xem tên)</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="pill pill-done">Đã xong 100%</span></td>
+            <td><strong>${doneList.length}</strong></td>
+            <td>${renderCodeBadges(doneList)}</td>
+          </tr>
+          <tr>
+            <td><span class="pill pill-doing">Đang dang dở</span></td>
+            <td><strong>${doingList.length}</strong></td>
+            <td>${renderCodeBadges(doingList)}</td>
+          </tr>
+          <tr>
+            <td><span class="pill pill-todo">Chưa làm</span></td>
+            <td><strong>${todoList.length}</strong></td>
+            <td>${renderCodeBadges(todoList)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="margin-top:10px; font-size:0.78rem; color:var(--muted);">
+        💡 Bảng này tự đồng bộ theo tab <strong>Công việc</strong>. Bấm <strong>⚡ Đồng bộ theo code</strong> để tự đánh dấu trạng thái khớp thực tế mã nguồn hiện tại (T1.1–T1.4, T2.1 xong; T1.5, T2.2, T3.3 đang làm).
+      </div>`;
+  }
+
+  // 3. Next steps
+  const stepsEl = document.getElementById('nextStepsContainer');
+  if (stepsEl) {
+    stepsEl.innerHTML = state.nextSteps.length
+      ? state.nextSteps.map((s, idx) => `
+        <div class="step-card ${s.done ? 'done' : ''}">
+          <div class="step-num">${idx + 1}</div>
+          <div style="flex:1; min-width:0;">
+            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:4px;">
+              <input type="checkbox" class="task-check" style="margin-top:0; width:17px; height:17px;" ${s.done ? 'checked' : ''} onchange="toggleStepDone('${s.id}', this.checked)">
+              <strong class="step-title" style="font-size:0.88rem;">${escapeHtml(s.title)}</strong>
+              <span class="pill pill-${(s.priority || 'P0').toLowerCase()}">${escapeHtml(s.priority || 'P0')}</span>
+              ${s.tasks ? `<span class="task-code">${escapeHtml(s.tasks)}</span>` : ''}
+            </div>
+            <div style="font-size:0.82rem; color:#334155;">${escapeHtml(s.detail)}</div>
+          </div>
+          <div class="task-btn-group">
+            <button class="btn btn-outline btn-sm" onclick="openStepModal('${s.id}')" title="Sửa">✎</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteStep('${s.id}')" title="Xóa">🗑</button>
+          </div>
+        </div>`).join('')
+      : `<p style="color:var(--muted); font-size:0.84rem;">Chưa có bước tiếp theo nào.</p>`;
+  }
+}
+
+function syncProgressWithCode() {
+  const codeDone = ['T1.1', 'T1.2', 'T1.3', 'T1.4', 'T2.1'];
+  const codeDoing = ['T1.5', 'T2.2', 'T3.3'];
+  let changed = 0;
+  state.tasks.forEach(t => {
+    if (codeDone.includes(t.code) && t.status !== 'Xong') {
+      t.status = 'Xong';
+      changed++;
+    } else if (codeDoing.includes(t.code) && t.status === 'Chưa làm') {
+      t.status = 'Đang làm';
+      changed++;
+    }
+  });
+  saveState();
+  renderAll();
+  showToast(changed ? `Đã đồng bộ ${changed} đầu việc theo code thực tế!` : 'Các đầu việc đã khớp với code hiện tại.');
+}
+
+function openFileModal(id = null) {
+  document.getElementById('fileForm').reset();
+  if (id) {
+    const f = state.codeFiles.find(x => x.id === id);
+    if (!f) return;
+    document.getElementById('fileModalTitle').textContent = 'Cập nhật file mã nguồn';
+    document.getElementById('editFileId').value = f.id;
+    document.getElementById('filePath').value = f.path;
+    document.getElementById('fileStatus').value = f.status;
+    document.getElementById('fileRole').value = f.role;
+  } else {
+    document.getElementById('fileModalTitle').textContent = 'Thêm file mã nguồn';
+    document.getElementById('editFileId').value = '';
+  }
+  document.getElementById('fileModal').classList.add('open');
+}
+
+function saveCodeFile(e) {
+  e.preventDefault();
+  const id = document.getElementById('editFileId').value;
+  const data = {
+    path: document.getElementById('filePath').value.trim(),
+    status: document.getElementById('fileStatus').value,
+    role: document.getElementById('fileRole').value.trim()
+  };
+  if (id) {
+    const idx = state.codeFiles.findIndex(x => x.id === id);
+    if (idx >= 0) state.codeFiles[idx] = { ...state.codeFiles[idx], ...data };
+  } else {
+    state.codeFiles.push({ id: 'f_' + Date.now(), ...data });
+  }
+  saveState();
+  closeModal('fileModal');
+  renderAll();
+  showToast('Đã lưu danh sách file mã nguồn!');
+}
+
+function deleteCodeFile(id) {
+  if (!confirm('Xóa mục file này khỏi bảng tóm tắt?')) return;
+  state.codeFiles = state.codeFiles.filter(x => x.id !== id);
+  saveState();
+  renderAll();
+}
+
+function openStepModal(id = null) {
+  document.getElementById('stepForm').reset();
+  if (id) {
+    const s = state.nextSteps.find(x => x.id === id);
+    if (!s) return;
+    document.getElementById('stepModalTitle').textContent = 'Sửa bước tiếp theo';
+    document.getElementById('editStepId').value = s.id;
+    document.getElementById('stepTitle').value = s.title;
+    document.getElementById('stepTasks').value = s.tasks || '';
+    document.getElementById('stepPriority').value = s.priority || 'P0';
+    document.getElementById('stepDetail').value = s.detail;
+  } else {
+    document.getElementById('stepModalTitle').textContent = 'Thêm bước tiếp theo';
+    document.getElementById('editStepId').value = '';
+  }
+  document.getElementById('stepModal').classList.add('open');
+}
+
+function saveStep(e) {
+  e.preventDefault();
+  const id = document.getElementById('editStepId').value;
+  const data = {
+    title: document.getElementById('stepTitle').value.trim(),
+    tasks: document.getElementById('stepTasks').value.trim(),
+    priority: document.getElementById('stepPriority').value,
+    detail: document.getElementById('stepDetail').value.trim()
+  };
+  if (id) {
+    const idx = state.nextSteps.findIndex(x => x.id === id);
+    if (idx >= 0) state.nextSteps[idx] = { ...state.nextSteps[idx], ...data };
+  } else {
+    state.nextSteps.push({ id: 's_' + Date.now(), done: false, ...data });
+  }
+  saveState();
+  closeModal('stepModal');
+  renderAll();
+  showToast('Đã lưu bước tiếp theo!');
+}
+
+function toggleStepDone(id, checked) {
+  const s = state.nextSteps.find(x => x.id === id);
+  if (s) {
+    s.done = checked;
+    saveState();
+    renderStatusTab();
+  }
+}
+
+function deleteStep(id) {
+  if (!confirm('Xóa bước này?')) return;
+  state.nextSteps = state.nextSteps.filter(x => x.id !== id);
+  saveState();
+  renderStatusTab();
+}
+
+// ==================== DEFENSE / KNOWLEDGE & Q&A TAB ====================
+function renderDefense() {
+  // Stats
+  const kTotal = state.knowledge.length;
+  const kDone = state.knowledge.filter(k => k.mastered).length;
+  const kPct = kTotal ? Math.round((kDone / kTotal) * 100) : 0;
+  document.getElementById('statKnowPct').textContent = kPct + '%';
+  document.getElementById('statKnowBar').style.width = kPct + '%';
+  document.getElementById('statKnowFrac').textContent = `${kDone} / ${kTotal} chủ đề đã nắm vững`;
+
+  const qTotal = state.qaList.length;
+  const qDone = state.qaList.filter(q => q.mastered).length;
+  const qPct = qTotal ? Math.round((qDone / qTotal) * 100) : 0;
+  document.getElementById('statQaPct').textContent = qPct + '%';
+  document.getElementById('statQaBar').style.width = qPct + '%';
+  document.getElementById('statQaFrac').textContent = `${qDone} / ${qTotal} câu hỏi đã thuộc (nhớ bổ sung thêm khi hoàn thiện BLE/DTC/GUI)`;
+  document.getElementById('tabQaCount').textContent = `${qDone}/${qTotal}`;
+
+  // Knowledge list
+  const kFilter = document.getElementById('filterKnowGroup').value;
+  const kFiltered = state.knowledge.filter(k => kFilter === 'ALL' || k.group === kFilter);
+  const kContainer = document.getElementById('knowledgeListContainer');
+  kContainer.innerHTML = kFiltered.length
+    ? kFiltered.map(k => {
+        const grpBadge = k.group === 'DONE'
+          ? '<span class="pill pill-done">Đã làm trong code</span>'
+          : '<span class="pill pill-p1">Phần sắp làm</span>';
+        return `
+          <div class="study-card ${k.mastered ? 'mastered' : (k.group === 'UPCOMING' ? 'upcoming' : '')}">
+            <div class="study-head">
+              <div style="display:flex; gap:10px; align-items:flex-start;">
+                <input type="checkbox" class="task-check" ${k.mastered ? 'checked' : ''} onchange="toggleKnowMastered('${k.id}', this.checked)" title="Đánh dấu đã nắm vững">
+                <div>
+                  <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:4px;">
+                    ${grpBadge}
+                    ${k.tag ? `<span class="task-code">${escapeHtml(k.tag)}</span>` : ''}
+                    <span class="study-title">${escapeHtml(k.title)}</span>
+                  </div>
+                  <div class="study-body">${escapeHtml(k.content)}</div>
+                </div>
+              </div>
+              <div class="task-btn-group">
+                <button class="btn btn-outline btn-sm" onclick="openKnowModal('${k.id}')" title="Sửa">✎</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteKnow('${k.id}')" title="Xóa">🗑</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('')
+    : `<p style="color:var(--muted); font-size:0.84rem;">Chưa có mục kiến thức nào trong bộ lọc này.</p>`;
+
+  // Q&A list
+  const qSearch = document.getElementById('searchQa').value.trim().toLowerCase();
+  const qTopic = document.getElementById('filterQaTopic').value;
+  const qStatus = document.getElementById('filterQaStatus').value;
+  const qFiltered = state.qaList.filter(q => {
+    if (qTopic !== 'ALL' && q.topic !== qTopic) return false;
+    if (qStatus === 'MASTERED' && !q.mastered) return false;
+    if (qStatus === 'UNMASTERED' && q.mastered) return false;
+    if (qSearch) {
+      const blob = `${q.question} ${q.answer} ${q.topic} ${q.ref}`.toLowerCase();
+      if (!blob.includes(qSearch)) return false;
+    }
+    return true;
+  });
+
+  const qContainer = document.getElementById('qaListContainer');
+  qContainer.innerHTML = qFiltered.length
+    ? qFiltered.map((q, idx) => `
+        <div class="study-card ${q.mastered ? 'mastered' : ''}">
+          <div class="study-head">
+            <div style="display:flex; gap:10px; align-items:flex-start; flex:1;">
+              <input type="checkbox" class="task-check" ${q.mastered ? 'checked' : ''} onchange="toggleQaMastered('${q.id}', this.checked)" title="Đánh dấu đã thuộc">
+              <div style="flex:1;">
+                <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:5px;">
+                  <span class="pill pill-doing">Câu ${idx + 1}</span>
+                  <span class="pill pill-p2">${escapeHtml(q.topic)}</span>
+                  ${q.ref ? `<span class="code-inline">${escapeHtml(q.ref)}</span>` : ''}
+                  ${q.mastered ? '<span class="pill pill-done">✓ Đã thuộc</span>' : ''}
+                </div>
+                <div class="study-title" style="margin-bottom:8px;">${escapeHtml(q.question)}</div>
+                <button class="btn btn-outline btn-sm" onclick="toggleQaAnswer('${q.id}', this)">👁 Xem gợi ý trả lời</button>
+                <div class="qa-answer" id="ans_${q.id}">
+                  <strong>💡 Gợi ý trả lời:</strong> ${escapeHtml(q.answer)}
+                </div>
+              </div>
+            </div>
+            <div class="task-btn-group">
+              <button class="btn btn-outline btn-sm" onclick="openQaModal('${q.id}')" title="Sửa">✎</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteQa('${q.id}')" title="Xóa">🗑</button>
+            </div>
+          </div>
+        </div>`).join('')
+    : `<p style="color:var(--muted); font-size:0.84rem; text-align:center; padding:14px 0;">Không có câu hỏi nào khớp bộ lọc. Hãy bấm <strong>+ Thêm câu hỏi mới</strong> để bổ sung theo code mới của bạn!</p>`;
+}
+
+function toggleQaAnswer(id, btn) {
+  const el = document.getElementById('ans_' + id);
+  if (!el) return;
+  const open = el.classList.toggle('open');
+  if (btn) btn.textContent = open ? '🙈 Ẩn gợi ý' : '👁 Xem gợi ý trả lời';
+}
+
+function toggleAllQaAnswers(show) {
+  document.querySelectorAll('.qa-answer').forEach(el => el.classList.toggle('open', show));
+}
+
+function toggleKnowMastered(id, checked) {
+  const k = state.knowledge.find(x => x.id === id);
+  if (k) {
+    k.mastered = checked;
+    saveState();
+    renderDefense();
+  }
+}
+
+function toggleQaMastered(id, checked) {
+  const q = state.qaList.find(x => x.id === id);
+  if (q) {
+    q.mastered = checked;
+    saveState();
+    renderDefense();
+  }
+}
+
+function openKnowModal(id = null) {
+  document.getElementById('knowForm').reset();
+  if (id) {
+    const k = state.knowledge.find(x => x.id === id);
+    if (!k) return;
+    document.getElementById('knowModalTitle').textContent = 'Sửa kiến thức cốt lõi';
+    document.getElementById('editKnowId').value = k.id;
+    document.getElementById('knowGroup').value = k.group;
+    document.getElementById('knowTag').value = k.tag || '';
+    document.getElementById('knowTitle').value = k.title;
+    document.getElementById('knowContent').value = k.content;
+  } else {
+    document.getElementById('knowModalTitle').textContent = 'Thêm kiến thức cốt lõi';
+    document.getElementById('editKnowId').value = '';
+  }
+  document.getElementById('knowModal').classList.add('open');
+}
+
+function saveKnow(e) {
+  e.preventDefault();
+  const id = document.getElementById('editKnowId').value;
+  const data = {
+    group: document.getElementById('knowGroup').value,
+    tag: document.getElementById('knowTag').value.trim(),
+    title: document.getElementById('knowTitle').value.trim(),
+    content: document.getElementById('knowContent').value.trim()
+  };
+  if (id) {
+    const idx = state.knowledge.findIndex(x => x.id === id);
+    if (idx >= 0) state.knowledge[idx] = { ...state.knowledge[idx], ...data };
+  } else {
+    state.knowledge.push({ id: 'k_' + Date.now(), mastered: false, ...data });
+  }
+  saveState();
+  closeModal('knowModal');
+  renderDefense();
+  showToast('Đã lưu mục kiến thức!');
+}
+
+function deleteKnow(id) {
+  if (!confirm('Xóa mục kiến thức này?')) return;
+  state.knowledge = state.knowledge.filter(x => x.id !== id);
+  saveState();
+  renderDefense();
+}
+
+function openQaModal(id = null) {
+  document.getElementById('qaForm').reset();
+  if (id) {
+    const q = state.qaList.find(x => x.id === id);
+    if (!q) return;
+    document.getElementById('qaModalTitle').textContent = 'Sửa câu hỏi vấn đáp';
+    document.getElementById('editQaId').value = q.id;
+    document.getElementById('qaTopic').value = q.topic;
+    document.getElementById('qaRef').value = q.ref || '';
+    document.getElementById('qaQuestion').value = q.question;
+    document.getElementById('qaAnswer').value = q.answer;
+  } else {
+    document.getElementById('qaModalTitle').textContent = 'Thêm câu hỏi vấn đáp mới';
+    document.getElementById('editQaId').value = '';
+  }
+  document.getElementById('qaModal').classList.add('open');
+}
+
+function saveQa(e) {
+  e.preventDefault();
+  const id = document.getElementById('editQaId').value;
+  const data = {
+    topic: document.getElementById('qaTopic').value,
+    ref: document.getElementById('qaRef').value.trim(),
+    question: document.getElementById('qaQuestion').value.trim(),
+    answer: document.getElementById('qaAnswer').value.trim()
+  };
+  if (id) {
+    const idx = state.qaList.findIndex(x => x.id === id);
+    if (idx >= 0) state.qaList[idx] = { ...state.qaList[idx], ...data };
+    showToast('Đã cập nhật câu hỏi vấn đáp!');
+  } else {
+    state.qaList.push({ id: 'q_' + Date.now(), mastered: false, ...data });
+    showToast('Đã thêm câu hỏi vấn đáp mới!');
+  }
+  saveState();
+  closeModal('qaModal');
+  renderDefense();
+}
+
+function deleteQa(id) {
+  if (!confirm('Xóa câu hỏi vấn đáp này?')) return;
+  state.qaList = state.qaList.filter(x => x.id !== id);
+  saveState();
+  renderDefense();
+}
+
+function renderAll() {
+  document.getElementById('tabTaskCount').textContent = state.tasks.length;
+  document.getElementById('tabLogCount').textContent = state.logs.length;
+  renderOverview();
+  renderTasks();
+  renderStatusTab();
+  renderDefense();
+  renderLogs();
+  renderSchedule();
+}
+
+// Init
+document.getElementById('logDate').value = getTodayStr();
+renderAll();
+</script>
+</body>
+</html>

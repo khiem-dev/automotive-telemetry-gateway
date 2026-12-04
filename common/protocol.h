@@ -3,19 +3,21 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
+#include <stdint.h>         // fixed-width integer types exact bit sizes (uint8,16,32_t = 1, 2, 4)
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 // ==================== FRAME CONSTANTS ====================
+// define works like Fine & Replace before compliation: wherever the code says FRAME_SIZE, the compiler automatically swaps in 32U
 // Distinct framing bytes make it easy to resynchronize on a noisy UART stream.
-#define FRAME_SOF               0xAAU
-#define FRAME_EOF               0x55U
+// The trailing U (unsigned) forces the compiler to treat the value as non-negative, preventing overflow bugs
+#define FRAME_SOF               0xAAU      // Start of Frame
+#define FRAME_EOF               0x55U      // End of Frame 
 
 // 32 bytes is a multiple of 4, which is required by ESP32-S3 SPI DMA alignment.
-#define FRAME_SIZE              32U
+#define FRAME_SIZE              32U       
 #define FRAME_RESERVED_LEN      8U
 // CRC covers bytes 0..28 (everything before the 2-byte crc16 and 1-byte eof).
 #define FRAME_CRC_PAYLOAD_LEN   29U
