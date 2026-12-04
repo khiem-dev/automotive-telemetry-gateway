@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "board_pins.h"
+#include "dtc_engine.h"
 #include "hal_led_mil.h"
 #include "protocol.h"
 
@@ -100,7 +101,10 @@ static void vSpiMasterTask(void *pvParameters) {
 
             if (auto_frame_validate(&frame)) {
                 ok_cnt++;
-                hal_led_mil_set(frame.dtc_bitmask != 0U);
+                // Evaluate DTC rules (P0118/P0219 2s debounce, C0035 instant) and re-seal CRC
+                dtc_engine_evaluate(&frame, millis());
+                auto_frame_finalize(&frame);
+                hal_led_mil_set(dtc_engine_get_bitmask() != 0U);
                 xQueueSend(xUartTxQueue, &frame, 0);
             } else {
                 crc_err_cnt++;
@@ -113,10 +117,20 @@ static void vSpiMasterTask(void *pvParameters) {
             // Recover automatically if a rising edge was missed during reconnect/reset
             xSemaphoreGive(xDrdySem);
         } else {
+            // ECU communication timeout (> 1000 ms) -> latch U0100, light MIL, notify PC
+            dtc_engine_set_comm_timeout();
+            hal_led_mil_set(true);
+
+            auto_frame_t dtc_frame;
+            memset(&dtc_frame, 0, sizeof(dtc_frame));
+            dtc_frame.msg_type     = MSG_DTC_EVENT;
+            dtc_frame.timestamp_ms = millis();
+            dtc_frame.dtc_bitmask  = dtc_engine_get_bitmask();
+            auto_frame_finalize(&dtc_frame);
+            xQueueSend(xUartTxQueue, &dtc_frame, 0);
 #if DEBUG_TEXT_MODE
             Serial.println("[TIMEOUT] No DRDY from ESP1 (>1000ms) -> U0100");
 #endif
-            hal_led_mil_set(true);
         }
     }
 }
@@ -150,6 +164,7 @@ void setup() {
     delay(500);  // Give CH343P USB-to-UART adapter time to attach
 
     hal_led_mil_init(PIN_LED_MIL);
+    dtc_engine_init();
 
     // Run T1.4 self-test before starting SPI Master & UART bridge tasks
     run_gateway_self_test();

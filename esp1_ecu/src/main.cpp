@@ -3,6 +3,7 @@
 
 #include "board_pins.h"
 #include "hal_adc_sensors.h"
+#include "hal_ble_adv.h"
 #include "hal_button.h"
 #include "hal_mpu6050.h"
 #include "hal_spi_slave.h"
@@ -11,12 +12,24 @@
 static constexpr uint32_t SERIAL_BAUD_RATE      = 115200U;
 static constexpr uint8_t  SAMPLE_RATE_HZ        = 50U;
 static constexpr uint32_t SAMPLE_PERIOD_MS      = 1000U / SAMPLE_RATE_HZ;  // 20 ms (50 Hz)
+static constexpr uint32_t BLE_ADV_PERIOD_MS     = 1000U;                   // 1 Hz BLE update (F03)
 static constexpr uint32_t LOG_EVERY_N_SAMPLES   = 10U;                     // Print at 5 Hz
 static constexpr int16_t  FAULT_INJECT_TEMP_X10 = 1250;                    // 125.0 C (> 105.0 C P0118)
+static constexpr char     BLE_DEVICE_NAME[]     = "AUTO-ECU-01";
 
-static QueueHandle_t    xFrameQueue    = nullptr;
-static bool             g_mpu_ready    = false;
-static bool             g_spi_ready    = false;
+typedef struct {
+    uint16_t rpm;
+    int16_t  coolant_c_x10;
+    uint16_t dtc_bitmask;
+    uint8_t  sample_rate;
+    bool     fault_btn;
+} ble_snapshot_t;
+
+static QueueHandle_t     xFrameQueue   = nullptr;
+static QueueHandle_t     xBleQueue     = nullptr;
+static bool              g_mpu_ready   = false;
+static bool              g_spi_ready   = false;
+static bool              g_ble_ready   = false;
 static volatile uint32_t g_spi_tx_cnt  = 0U;
 
 // ==================== TASK 1: SENSOR SAMPLING (50 Hz, Core 1) ====
@@ -61,6 +74,24 @@ static void vSensorTask(void *pvParameters) {
         // and SensorTask never stalls if ESP2 is temporarily disconnected.
         xQueueOverwrite(xFrameQueue, &frame);
 
+        if (xBleQueue != nullptr) {
+            uint16_t ble_dtc = 0U;
+            if (frame.coolant_c_x10 > 1050) {
+                ble_dtc |= DTC_BIT_P0118;
+            }
+            if (frame.rpm > 6500U) {
+                ble_dtc |= DTC_BIT_P0219;
+            }
+            ble_snapshot_t snap = {
+                frame.rpm,
+                frame.coolant_c_x10,
+                ble_dtc,
+                frame.sample_rate,
+                fault_pressed,
+            };
+            xQueueOverwrite(xBleQueue, &snap);
+        }
+
         if ((frame.seq_num % LOG_EVERY_N_SAMPLES) == 0U) {
             Serial.printf(
                 "[ESP1 50Hz] #%05u | RPM=%4u | Temp=%5.1fC | Acc=(%5d,%5d,%5d)mg [%s] | BTN=%s | SPI_TX=%lu\n",
@@ -93,11 +124,25 @@ static void vSpiSlaveTask(void *pvParameters) {
     }
 }
 
+// ==================== TASK 3: BLE ADVERTISING (1 Hz, Core 0) =====
+static void vBleAdvTask(void *pvParameters) {
+    (void)pvParameters;
+    ble_snapshot_t snap = {};
+
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(BLE_ADV_PERIOD_MS));
+        if (xQueuePeek(xBleQueue, &snap, 0) == pdTRUE) {
+            hal_ble_adv_update(snap.rpm, snap.coolant_c_x10, snap.dtc_bitmask,
+                               snap.sample_rate, snap.fault_btn);
+        }
+    }
+}
+
 void setup() {
     Serial.begin(SERIAL_BAUD_RATE);
     delay(500);  // Give CH343P USB-to-UART adapter time to attach
 
-    Serial.println("\n=== ESP1 ECU | T1.3 + T2.1: 50Hz Sensors + SPI Slave DMA ===");
+    Serial.println("\n=== ESP1 ECU | T1.3 + T2.1 + T2.4: 50Hz Sensors + SPI DMA + BLE 1Hz ===");
 
     g_mpu_ready = hal_mpu6050_init(PIN_I2C_SDA, PIN_I2C_SCL);
     if (!g_mpu_ready) {
@@ -123,11 +168,22 @@ void setup() {
         Serial.println("[ERR] SPI2 Slave init failed!");
     }
 
+    g_ble_ready = hal_ble_adv_init(BLE_DEVICE_NAME);
+    if (g_ble_ready) {
+        Serial.printf("[OK] BLE Advertising ready (name=%s, ADV_NONCONN_IND, 1 Hz)\n", BLE_DEVICE_NAME);
+    } else {
+        Serial.println("[ERR] BLE Advertising init failed!");
+    }
+
     xFrameQueue = xQueueCreate(1, sizeof(auto_frame_t));
+    xBleQueue   = xQueueCreate(1, sizeof(ble_snapshot_t));
 
     xTaskCreatePinnedToCore(vSensorTask, "SensorTask", 4096, nullptr, 3, nullptr, 1);
     if (g_spi_ready) {
         xTaskCreatePinnedToCore(vSpiSlaveTask, "SpiSlaveTask", 4096, nullptr, 3, nullptr, 0);
+    }
+    if (g_ble_ready) {
+        xTaskCreatePinnedToCore(vBleAdvTask, "BleAdvTask", 4096, nullptr, 1, nullptr, 0);
     }
 }
 

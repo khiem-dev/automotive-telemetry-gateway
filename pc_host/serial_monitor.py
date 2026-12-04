@@ -12,6 +12,7 @@ from protocol import (
     AutoFrame,
     FRAME_SIZE,
     FrameStreamParser,
+    MSG_DTC_EVENT,
     MSG_TELEMETRY,
     format_dtc_bitmask,
 )
@@ -122,7 +123,11 @@ def run_serial_monitor(port: str, baud: int, duration_s: float, print_every: int
             for frame in frames:
                 if start_time is None:
                     start_time = time.monotonic()
-                if (parser.stats.rx_ok % print_every) == 0 or parser.stats.rx_ok == 1:
+                if (
+                    frame.msg_type == MSG_DTC_EVENT
+                    or (parser.stats.rx_ok % print_every) == 0
+                    or parser.stats.rx_ok == 1
+                ):
                     elapsed = max(time.monotonic() - start_time, 1e-6)
                     print(format_frame_line(frame, parser, elapsed))
     except KeyboardInterrupt:
