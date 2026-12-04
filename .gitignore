@@ -1,7 +1,6 @@
-# PlatformIO build artifacts
+# PlatformIO build artifacts & local IDE settings
 .pio/
-.vscode/.browse.c_cpp.db*
-.vscode/ipch/
+.vscode/
 
 # Python
 __pycache__/
@@ -14,3 +13,4 @@ venv/
 *.sqlite
 *.db
 *.csv
+*.html
