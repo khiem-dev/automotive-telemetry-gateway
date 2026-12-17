@@ -15,6 +15,7 @@ static constexpr uint32_t UART_BAUD_RATE       = 115200U;
 static constexpr uint32_t SPI_CLOCK_HZ         = 1000000U;  // 1 MHz per spec (F04)
 static constexpr uint32_t DRDY_TIMEOUT_MS      = 1000U;     // U0100 timeout threshold
 static constexpr UBaseType_t UART_TX_QUEUE_LEN = 16U;
+static constexpr UBaseType_t SPI_CMD_QUEUE_LEN = 4U;
 
 // Official CRC-16/CCITT-FALSE check value for ASCII "123456789" (crccalc.com)
 static constexpr uint16_t CRC16_STANDARD_CHECK = 0x29B1U;
@@ -22,6 +23,17 @@ static constexpr uint16_t CRC16_STANDARD_CHECK = 0x29B1U;
 static SPIClass          spiMaster(FSPI);
 static SemaphoreHandle_t xDrdySem     = nullptr;
 static QueueHandle_t     xUartTxQueue = nullptr;
+static QueueHandle_t     xSpiCmdQueue = nullptr;
+static volatile uint32_t g_crc_err_cnt = 0U;
+
+static void embed_gw_status(auto_frame_t *frame) {
+    const uint16_t err16  = static_cast<uint16_t>(g_crc_err_cnt & 0xFFFFU);
+    const uint16_t live16 = dtc_engine_get_live_bitmask();
+    frame->reserved[0] = static_cast<uint8_t>(err16 & 0xFFU);
+    frame->reserved[1] = static_cast<uint8_t>((err16 >> 8) & 0xFFU);
+    frame->reserved[2] = static_cast<uint8_t>(live16 & 0xFFU);
+    frame->reserved[3] = static_cast<uint8_t>((live16 >> 8) & 0xFFU);
+}
 
 // External interrupt triggered on rising edge of DRDY from ESP1
 static void IRAM_ATTR onDrdyRising() {
@@ -79,8 +91,7 @@ static void vSpiMasterTask(void *pvParameters) {
     (void)pvParameters;
     uint8_t tx_buf[FRAME_SIZE] = {0};
     uint8_t rx_buf[FRAME_SIZE] = {0};
-    uint32_t ok_cnt      = 0U;
-    uint32_t crc_err_cnt = 0U;
+    uint32_t ok_cnt = 0U;
 
     // If ESP1 already armed a frame before ESP2 booted, DRDY is already HIGH (no rising edge).
     if (digitalRead(PIN_SPI_DRDY) == HIGH) {
@@ -90,6 +101,14 @@ static void vSpiMasterTask(void *pvParameters) {
     for (;;) {
         // Wait for DRDY signal (1000 ms timeout detects ECU loss -> U0100)
         if (xSemaphoreTake(xDrdySem, pdMS_TO_TICKS(DRDY_TIMEOUT_MS)) == pdTRUE) {
+            // T3.2: Pop pending PC command for Full-Duplex MOSI transfer, else send zeros
+            auto_frame_t cmd_frame;
+            if (xSpiCmdQueue != nullptr && xQueueReceive(xSpiCmdQueue, &cmd_frame, 0) == pdTRUE) {
+                memcpy(tx_buf, &cmd_frame, FRAME_SIZE);
+            } else {
+                memset(tx_buf, 0, FRAME_SIZE);
+            }
+
             spiMaster.beginTransaction(SPISettings(SPI_CLOCK_HZ, MSBFIRST, SPI_MODE0));
             digitalWrite(PIN_SPI_CS, LOW);
             spiMaster.transferBytes(tx_buf, rx_buf, FRAME_SIZE);
@@ -103,14 +122,16 @@ static void vSpiMasterTask(void *pvParameters) {
                 ok_cnt++;
                 // Evaluate DTC rules (P0118/P0219 2s debounce, C0035 instant) and re-seal CRC
                 dtc_engine_evaluate(&frame, millis());
+                embed_gw_status(&frame);
                 auto_frame_finalize(&frame);
-                hal_led_mil_set(dtc_engine_get_bitmask() != 0U);
+                // Physical MIL LED tracks live active faults (auto-clears when fault condition ends)
+                hal_led_mil_set(dtc_engine_get_live_bitmask() != 0U);
                 xQueueSend(xUartTxQueue, &frame, 0);
             } else {
-                crc_err_cnt++;
+                g_crc_err_cnt++;
 #if DEBUG_TEXT_MODE
                 Serial.printf("[CRC ERR] total=%lu | SOF=0x%02X EOF=0x%02X\n",
-                              static_cast<unsigned long>(crc_err_cnt), frame.sof, frame.eof);
+                              static_cast<unsigned long>(g_crc_err_cnt), frame.sof, frame.eof);
 #endif
             }
         } else if (digitalRead(PIN_SPI_DRDY) == HIGH) {
@@ -126,6 +147,7 @@ static void vSpiMasterTask(void *pvParameters) {
             dtc_frame.msg_type     = MSG_DTC_EVENT;
             dtc_frame.timestamp_ms = millis();
             dtc_frame.dtc_bitmask  = dtc_engine_get_bitmask();
+            embed_gw_status(&dtc_frame);
             auto_frame_finalize(&dtc_frame);
             xQueueSend(xUartTxQueue, &dtc_frame, 0);
 #if DEBUG_TEXT_MODE
@@ -159,6 +181,103 @@ static void vUartTxTask(void *pvParameters) {
     }
 }
 
+// ==================== TASK 3: UART0 RX COMMANDS FROM PC (T3.2) ===
+static void handle_pc_command(const auto_frame_t &cmd) {
+    switch (cmd.msg_type) {
+        case MSG_CMD_CLEAR: {
+            dtc_engine_clear_all();
+            hal_led_mil_set(false);
+
+            // Immediate confirmation event back to PC for <100 ms Round-Trip Latency (TC-04)
+            auto_frame_t ack;
+            memset(&ack, 0, sizeof(ack));
+            ack.msg_type     = MSG_DTC_EVENT;
+            ack.seq_num      = cmd.seq_num;
+            ack.timestamp_ms = millis();
+            ack.dtc_bitmask  = dtc_engine_get_bitmask();
+            embed_gw_status(&ack);
+            auto_frame_finalize(&ack);
+            xQueueSend(xUartTxQueue, &ack, 0);
+
+            // Forward to ESP1 so any active software fault injector is also cleared
+            if (xSpiCmdQueue != nullptr) {
+                xQueueSend(xSpiCmdQueue, &cmd, 0);
+            }
+            break;
+        }
+
+        case MSG_CMD_SETRATE:
+            if (cmd.sample_rate == SAMPLE_RATE_10HZ ||
+                cmd.sample_rate == SAMPLE_RATE_20HZ ||
+                cmd.sample_rate == SAMPLE_RATE_50HZ) {
+                if (xSpiCmdQueue != nullptr) {
+                    xQueueSend(xSpiCmdQueue, &cmd, 0);
+                }
+            }
+            break;
+
+        case MSG_CMD_INJECT:
+            if (xSpiCmdQueue != nullptr) {
+                xQueueSend(xSpiCmdQueue, &cmd, 0);
+            }
+            break;
+
+        default:
+            break;
+    }
+}
+
+static void vUartRxTask(void *pvParameters) {
+    (void)pvParameters;
+    uint8_t buf[FRAME_SIZE * 2U];
+    size_t  len = 0U;
+
+    for (;;) {
+        while (Serial.available() > 0 && len < sizeof(buf)) {
+            int b = Serial.read();
+            if (b < 0) {
+                break;
+            }
+            buf[len++] = static_cast<uint8_t>(b);
+        }
+
+        // Sliding-window binary frame extraction (0xAA .. 0x55 + CRC-16)
+        while (len >= FRAME_SIZE) {
+            size_t sof_idx = 0U;
+            while (sof_idx < len && buf[sof_idx] != FRAME_SOF) {
+                sof_idx++;
+            }
+            if (sof_idx > 0U) {
+                len -= sof_idx;
+                memmove(buf, buf + sof_idx, len);
+                if (len < FRAME_SIZE) {
+                    break;
+                }
+            }
+
+            if (buf[FRAME_SIZE - 1U] != FRAME_EOF) {
+                len--;
+                memmove(buf, buf + 1U, len);
+                continue;
+            }
+
+            auto_frame_t cmd;
+            memcpy(&cmd, buf, FRAME_SIZE);
+            if (!auto_frame_validate(&cmd)) {
+                len--;
+                memmove(buf, buf + 1U, len);
+                continue;
+            }
+
+            len -= FRAME_SIZE;
+            memmove(buf, buf + FRAME_SIZE, len);
+            handle_pc_command(cmd);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+}
+
 void setup() {
     Serial.begin(UART_BAUD_RATE);
     delay(500);  // Give CH343P USB-to-UART adapter time to attach
@@ -169,18 +288,23 @@ void setup() {
     // Run T1.4 self-test before starting SPI Master & UART bridge tasks
     run_gateway_self_test();
 
+    // Physical MIL LED starts OFF until a live fault occurs (stored DTCs remain in NVS for PC)
+    hal_led_mil_set(false);
+
     pinMode(PIN_SPI_CS, OUTPUT);
     digitalWrite(PIN_SPI_CS, HIGH);
     spiMaster.begin(PIN_SPI_SCLK, PIN_SPI_MISO, PIN_SPI_MOSI, PIN_SPI_CS);
 
     xDrdySem     = xSemaphoreCreateBinary();
     xUartTxQueue = xQueueCreate(UART_TX_QUEUE_LEN, sizeof(auto_frame_t));
+    xSpiCmdQueue = xQueueCreate(SPI_CMD_QUEUE_LEN, sizeof(auto_frame_t));
 
     pinMode(PIN_SPI_DRDY, INPUT_PULLDOWN);
     attachInterrupt(digitalPinToInterrupt(PIN_SPI_DRDY), onDrdyRising, RISING);
 
     xTaskCreatePinnedToCore(vSpiMasterTask, "SpiMasterTask", 4096, nullptr, 3, nullptr, 1);
     xTaskCreatePinnedToCore(vUartTxTask,    "UartTxTask",    4096, nullptr, 2, nullptr, 0);
+    xTaskCreatePinnedToCore(vUartRxTask,    "UartRxTask",    4096, nullptr, 2, nullptr, 0);
 }
 
 void loop() {

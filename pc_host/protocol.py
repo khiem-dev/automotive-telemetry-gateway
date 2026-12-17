@@ -1,6 +1,7 @@
 """Binary frame protocol (32-byte fixed size) shared with ESP32 firmware."""
 
 import struct
+import sys
 from dataclasses import dataclass
 
 # Framing delimiters used to resynchronize on a raw UART byte stream.
@@ -41,6 +42,31 @@ DTC_BIT_P0219 = 1 << 1
 DTC_BIT_C0035 = 1 << 2
 DTC_BIT_U0100 = 1 << 3
 
+# Valid ECU sampling rates (Hz)
+VALID_SAMPLE_RATES = (10, 20, 50)
+
+# Fault injection sub-commands carried in reserved[0] for MSG_CMD_INJECT (param in reserved[1])
+FAULT_INJECT_NONE = 0x00
+FAULT_INJECT_CRC_FLIP = 0x01
+FAULT_INJECT_OVER_TEMP = 0x02
+FAULT_INJECT_SHOCK = 0x03
+
+DTC_DESCRIPTIONS = {
+    "P0118": "Engine Coolant Temperature Circuit High (>105.0 C >= 2s)",
+    "P0219": "Engine Overspeed Condition (>6500 RPM >= 2s)",
+    "C0035": "Chassis Harsh Shock / Impact Detected (|a| > 2.5g)",
+    "U0100": "Lost Communication with ECM/PCM (SPI DRDY Timeout >1s)",
+}
+
+
+def get_default_serial_port() -> str:
+    """Return platform-appropriate default UART port for ESP2 Gateway."""
+    if sys.platform == "darwin":
+        return "/dev/cu.usbmodem1301"
+    if sys.platform.startswith("linux"):
+        return "/dev/ttyUSB0"
+    return "COM9"
+
 
 def calc_crc16_ccitt(data: bytes) -> int:
     """Compute CRC-16/CCITT-FALSE (test vector: b'123456789' -> 0x29B1)."""
@@ -70,6 +96,20 @@ class AutoFrame:
     dtc_bitmask: int = 0
     sample_rate: int = 50
     reserved: bytes = b"\x00" * FRAME_RESERVED_LEN
+
+    @property
+    def gw_crc_err(self) -> int:
+        """Gateway SPI CRC error counter embedded in reserved[0..1] (uint16 LE)."""
+        if len(self.reserved) < 2:
+            return 0
+        return struct.unpack_from("<H", self.reserved, 0)[0]
+
+    @property
+    def live_dtc_bitmask(self) -> int:
+        """Currently active (live) fault bitmask embedded in reserved[2..3] (uint16 LE)."""
+        if len(self.reserved) < 4:
+            return 0
+        return struct.unpack_from("<H", self.reserved, 2)[0]
 
     def pack(self) -> bytes:
         """Serialize fields into a 32-byte binary frame with CRC-16 and SOF/EOF."""
@@ -135,6 +175,29 @@ def format_dtc_bitmask(bitmask: int) -> str:
     """Return comma-separated OBD-II DTC codes for active bits, or 'NONE'."""
     active = [name for bit, name in DTC_NAMES if bitmask & bit]
     return ",".join(active) if active else "NONE"
+
+
+def decode_dtc_codes(bitmask: int) -> list[str]:
+    """Return list of active OBD-II DTC code strings."""
+    return [name for bit, name in DTC_NAMES if bitmask & bit]
+
+
+def build_cmd_clear(seq_num: int = 0) -> AutoFrame:
+    """Build a 32-byte MSG_CMD_CLEAR frame (PC -> ESP2 -> ESP1)."""
+    return AutoFrame(msg_type=MSG_CMD_CLEAR, seq_num=seq_num & 0xFFFF)
+
+
+def build_cmd_set_rate(rate_hz: int, seq_num: int = 0) -> AutoFrame:
+    """Build a 32-byte MSG_CMD_SETRATE frame for 10, 20, or 50 Hz."""
+    if rate_hz not in VALID_SAMPLE_RATES:
+        raise ValueError(f"Unsupported sample rate: {rate_hz} (must be in {VALID_SAMPLE_RATES})")
+    return AutoFrame(msg_type=MSG_CMD_SETRATE, seq_num=seq_num & 0xFFFF, sample_rate=rate_hz)
+
+
+def build_cmd_inject(mode: int, param: int = 1, seq_num: int = 0) -> AutoFrame:
+    """Build a 32-byte MSG_CMD_INJECT frame (mode in reserved[0], param in reserved[1])."""
+    res = bytes([mode & 0xFF, max(0, min(255, param))]) + b"\x00" * (FRAME_RESERVED_LEN - 2)
+    return AutoFrame(msg_type=MSG_CMD_INJECT, seq_num=seq_num & 0xFFFF, reserved=res)
 
 
 @dataclass

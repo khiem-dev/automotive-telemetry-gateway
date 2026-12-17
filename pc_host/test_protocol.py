@@ -1,13 +1,24 @@
-"""Unit tests for the 32-byte binary protocol and CRC-16/CCITT-FALSE."""
+"""Unit tests for the 32-byte binary protocol, CRC-16/CCITT-FALSE, commands, and SQLite logger."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
+from db_logger import TelemetryDB
 from protocol import (
     AutoFrame,
+    DTC_BIT_C0035,
     DTC_BIT_P0118,
+    FAULT_INJECT_CRC_FLIP,
     FRAME_SIZE,
     FrameStreamParser,
+    MSG_CMD_CLEAR,
+    MSG_CMD_INJECT,
+    MSG_CMD_SETRATE,
     MSG_TELEMETRY,
+    build_cmd_clear,
+    build_cmd_inject,
+    build_cmd_set_rate,
     calc_crc16_ccitt,
     format_dtc_bitmask,
 )
@@ -82,6 +93,54 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual(parser.stats.dropped, 1)
         self.assertEqual(format_dtc_bitmask(DTC_BIT_P0118), "P0118")
         self.assertEqual(format_dtc_bitmask(0), "NONE")
+
+    def test_command_builders_and_gw_crc_err(self) -> None:
+        """Command frames must pack/unpack cleanly and gw_crc_err must decode LE uint16."""
+        cmd_clear = AutoFrame.unpack(build_cmd_clear(seq_num=7).pack())
+        self.assertEqual(cmd_clear.msg_type, MSG_CMD_CLEAR)
+        self.assertEqual(cmd_clear.seq_num, 7)
+
+        cmd_rate = AutoFrame.unpack(build_cmd_set_rate(20, seq_num=8).pack())
+        self.assertEqual(cmd_rate.msg_type, MSG_CMD_SETRATE)
+        self.assertEqual(cmd_rate.sample_rate, 20)
+        with self.assertRaises(ValueError):
+            build_cmd_set_rate(33)
+
+        cmd_inj = AutoFrame.unpack(build_cmd_inject(FAULT_INJECT_CRC_FLIP, param=100, seq_num=9).pack())
+        self.assertEqual(cmd_inj.msg_type, MSG_CMD_INJECT)
+        self.assertEqual(cmd_inj.reserved[0], FAULT_INJECT_CRC_FLIP)
+        self.assertEqual(cmd_inj.reserved[1], 100)
+
+        tel = AutoFrame(reserved=(312).to_bytes(2, "little") + b"\x00" * 6)
+        self.assertEqual(AutoFrame.unpack(tel.pack()).gw_crc_err, 312)
+
+    def test_sqlite_logger_and_csv_export(self) -> None:
+        """TelemetryDB must persist telemetry, track DTC ACTIVE->CLEARED, and export CSV."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "test.sqlite"
+            db = TelemetryDB(db_path, batch_size=2)
+            try:
+                f1 = AutoFrame(seq_num=1, timestamp_ms=20, rpm=3000, coolant_c_x10=1085, accel_z_mg=1000)
+                f2 = AutoFrame(seq_num=2, timestamp_ms=40, rpm=3100, coolant_c_x10=920, accel_z_mg=1005)
+                db.log_telemetry(f1)
+                db.log_telemetry(f2)
+
+                trig, clr = db.update_dtc_bitmask(DTC_BIT_P0118 | DTC_BIT_C0035)
+                self.assertEqual(trig, ["C0035", "P0118"])
+                self.assertEqual(clr, [])
+
+                trig2, clr2 = db.update_dtc_bitmask(0)
+                self.assertEqual(trig2, [])
+                self.assertEqual(clr2, ["C0035", "P0118"])
+
+                tel_csv = Path(tmp) / "telemetry.csv"
+                dtc_csv = Path(tmp) / "dtc.csv"
+                self.assertEqual(db.export_telemetry_csv(tel_csv), 2)
+                self.assertEqual(db.export_dtc_csv(dtc_csv), 2)
+                self.assertIn("108.5", tel_csv.read_text(encoding="utf-8"))
+                self.assertIn("CLEARED", dtc_csv.read_text(encoding="utf-8"))
+            finally:
+                db.close()
 
 
 if __name__ == "__main__":

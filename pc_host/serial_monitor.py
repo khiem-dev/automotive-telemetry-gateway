@@ -10,14 +10,20 @@ import serial
 
 from protocol import (
     AutoFrame,
+    FAULT_INJECT_CRC_FLIP,
     FRAME_SIZE,
     FrameStreamParser,
     MSG_DTC_EVENT,
     MSG_TELEMETRY,
+    VALID_SAMPLE_RATES,
+    build_cmd_clear,
+    build_cmd_inject,
+    build_cmd_set_rate,
     format_dtc_bitmask,
+    get_default_serial_port,
 )
 
-DEFAULT_PORT = "COM9"
+DEFAULT_PORT = get_default_serial_port()
 DEFAULT_BAUD = 115200
 PACKET_LOSS_PASS_THRESHOLD_PCT = 0.5
 
@@ -30,9 +36,9 @@ def format_frame_line(frame: AutoFrame, parser: FrameStreamParser, elapsed_s: fl
         f"Temp={frame.coolant_c_x10 / 10.0:5.1f}C | "
         f"Acc=({frame.accel_x_mg:+5d},{frame.accel_y_mg:+5d},{frame.accel_z_mg:+5d})mg | "
         f"DTC={format_dtc_bitmask(frame.dtc_bitmask):5s} | "
-        f"Rate={rate_hz:4.1f}Hz | "
+        f"ECU={frame.sample_rate:2d}Hz ({rate_hz:4.1f}Hz) | "
         f"Loss={parser.stats.loss_percent:4.2f}% ({parser.stats.dropped}) | "
-        f"CRC_ERR={parser.stats.crc_err}"
+        f"CRC_ERR={parser.stats.crc_err} | GW_CRC={frame.gw_crc_err}"
     )
 
 
@@ -88,9 +94,23 @@ def run_simulation(count: int, print_every: int) -> int:
     return 0
 
 
-def run_serial_monitor(port: str, baud: int, duration_s: float, print_every: int) -> int:
+def run_serial_monitor(
+    port: str,
+    baud: int,
+    duration_s: float,
+    print_every: int,
+    clear_dtc: bool = False,
+    set_rate: int | None = None,
+    inject_crc: int = 0,
+    db_path: str | None = None,
+) -> int:
     """Read live 32-byte binary frames from ESP2 Gateway over UART."""
     parser = FrameStreamParser()
+    db = None
+    if db_path:
+        from db_logger import TelemetryDB
+        db = TelemetryDB(db_path)
+
     print(f"=== Automotive Telemetry Serial Monitor | {port} @ {baud} bps ===")
     if duration_s > 0:
         print(f"Running for {duration_s:.0f} s (press Ctrl+C to stop early)...")
@@ -110,10 +130,30 @@ def run_serial_monitor(port: str, baud: int, duration_s: float, print_every: int
         ser.rts = False
     except serial.SerialException as exc:
         print(f"[ERR] Could not open {port}: {exc}", file=sys.stderr)
+        if db:
+            db.close()
         return 1
 
-    # Flush stale bytes left in the OS UART buffer before measuring packet loss.
+    # Wait briefly for ESP32-S3 USB-HWCDC boot banner to finish, then flush stale bytes.
+    time.sleep(1.5)
     ser.reset_input_buffer()
+
+    # Send requested startup commands over Full-Duplex UART TX -> ESP2 -> SPI MOSI -> ESP1
+    if clear_dtc:
+        ser.write(build_cmd_clear(seq_num=1).pack())
+        ser.flush()
+        print("[PC TX] Sent MSG_CMD_CLEAR")
+        time.sleep(0.05)
+    if set_rate is not None:
+        ser.write(build_cmd_set_rate(set_rate, seq_num=2).pack())
+        ser.flush()
+        print(f"[PC TX] Sent MSG_CMD_SETRATE -> {set_rate} Hz")
+        time.sleep(0.05)
+    if inject_crc > 0:
+        ser.write(build_cmd_inject(FAULT_INJECT_CRC_FLIP, param=inject_crc, seq_num=3).pack())
+        ser.flush()
+        print(f"[PC TX] Sent MSG_CMD_INJECT (CRC 1-bit flip x{inject_crc})")
+
     start_time: float | None = None
     open_time = time.monotonic()
 
@@ -132,6 +172,10 @@ def run_serial_monitor(port: str, baud: int, duration_s: float, print_every: int
             for frame in frames:
                 if start_time is None:
                     start_time = time.monotonic()
+                if db is not None:
+                    if frame.msg_type == MSG_TELEMETRY:
+                        db.log_telemetry(frame)
+                    db.update_dtc_bitmask(frame.dtc_bitmask)
                 if (
                     frame.msg_type == MSG_DTC_EVENT
                     or (parser.stats.rx_ok % print_every) == 0
@@ -143,6 +187,8 @@ def run_serial_monitor(port: str, baud: int, duration_s: float, print_every: int
         pass
     finally:
         ser.close()
+        if db is not None:
+            db.close()
 
     total_elapsed = (time.monotonic() - start_time) if start_time is not None else (time.monotonic() - open_time)
     print_summary(parser, total_elapsed)
@@ -155,6 +201,10 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--baud", type=int, default=DEFAULT_BAUD, help=f"UART baud rate (default: {DEFAULT_BAUD})")
     ap.add_argument("--duration", type=float, default=0.0, help="Run duration in seconds (0 = infinite)")
     ap.add_argument("--print-every", type=int, default=10, help="Print every N valid frames (default: 10)")
+    ap.add_argument("--clear-dtc", action="store_true", help="Send MSG_CMD_CLEAR on startup")
+    ap.add_argument("--set-rate", type=int, choices=VALID_SAMPLE_RATES, default=None, help="Send MSG_CMD_SETRATE (10/20/50 Hz)")
+    ap.add_argument("--inject-crc", type=int, default=0, help="Inject N 1-bit CRC flips on ESP1 (1..255)")
+    ap.add_argument("--db", default=None, help="Optional SQLite DB path to log frames (e.g. host_db.sqlite)")
     ap.add_argument("--simulate", action="store_true", help="Run offline simulation without a COM port")
     return ap.parse_args()
 
@@ -168,6 +218,10 @@ def main() -> int:
         baud=args.baud,
         duration_s=args.duration,
         print_every=max(args.print_every, 1),
+        clear_dtc=args.clear_dtc,
+        set_rate=args.set_rate,
+        inject_crc=args.inject_crc,
+        db_path=args.db,
     )
 
 

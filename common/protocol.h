@@ -46,6 +46,17 @@ typedef enum {
 #define DTC_BIT_C0035           (1U << 2)  // Harsh Shock       (|Accel| > 2.5g)
 #define DTC_BIT_U0100           (1U << 3)  // Lost Comm w/ ECU  (SPI timeout > 1000 ms)
 
+// ==================== SAMPLE RATES & FAULT INJECTION =====
+#define SAMPLE_RATE_10HZ        10U
+#define SAMPLE_RATE_20HZ        20U
+#define SAMPLE_RATE_50HZ        50U
+
+// Sub-command codes carried in reserved[0] for MSG_CMD_INJECT (param in reserved[1])
+#define FAULT_INJECT_NONE       0x00U
+#define FAULT_INJECT_CRC_FLIP   0x01U      // Flip 1 bit of CRC on next N frames (TC-01)
+#define FAULT_INJECT_OVER_TEMP  0x02U      // Inject 125.0 C for N seconds (TC-02)
+#define FAULT_INJECT_SHOCK      0x03U      // Inject 3000 mg accel on next N frames (C0035)
+
 // ==================== BINARY FRAME (32 BYTES) ============
 // Packed attribute disables compiler padding so wire layout matches Python struct '<BBHIHhhhhHB8sHB'.
 // Both ESP32-S3 (Xtensa) and PC (x86_64/ARM64) are Little-Endian, so no byte-swapping is needed.

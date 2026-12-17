@@ -10,11 +10,11 @@
 #include "protocol.h"
 
 static constexpr uint32_t SERIAL_BAUD_RATE      = 115200U;
-static constexpr uint8_t  SAMPLE_RATE_HZ        = 50U;
-static constexpr uint32_t SAMPLE_PERIOD_MS      = 1000U / SAMPLE_RATE_HZ;  // 20 ms (50 Hz)
+static constexpr uint8_t  DEFAULT_SAMPLE_RATE   = SAMPLE_RATE_50HZ;
 static constexpr uint32_t BLE_ADV_PERIOD_MS     = 1000U;                   // 1 Hz BLE update (F03)
-static constexpr uint32_t LOG_EVERY_N_SAMPLES   = 10U;                     // Print at 5 Hz
+static constexpr uint32_t LOG_EVERY_N_SAMPLES   = 10U;                     // Print at 5 Hz (at 50 Hz)
 static constexpr int16_t  FAULT_INJECT_TEMP_X10 = 1250;                    // 125.0 C (> 105.0 C P0118)
+static constexpr int16_t  FAULT_INJECT_SHOCK_MG = 3000;                    // 3.0 g (> 2.5 g C0035)
 static constexpr char     BLE_DEVICE_NAME[]     = "AUTO-ECU-01";
 
 typedef struct {
@@ -25,22 +25,33 @@ typedef struct {
     bool     fault_btn;
 } ble_snapshot_t;
 
-static QueueHandle_t     xFrameQueue   = nullptr;
-static QueueHandle_t     xBleQueue     = nullptr;
-static bool              g_mpu_ready   = false;
-static bool              g_spi_ready   = false;
-static bool              g_ble_ready   = false;
-static volatile uint32_t g_spi_tx_cnt  = 0U;
+static QueueHandle_t     xFrameQueue              = nullptr;
+static QueueHandle_t     xBleQueue                = nullptr;
+static bool              g_mpu_ready              = false;
+static bool              g_spi_ready              = false;
+static bool              g_ble_ready              = false;
+static volatile uint32_t g_spi_tx_cnt             = 0U;
+static volatile uint8_t  g_sample_rate_hz         = DEFAULT_SAMPLE_RATE;
+static volatile uint16_t g_inject_crc_remaining   = 0U;
+static volatile uint32_t g_inject_temp_until_ms   = 0U;
+static volatile uint8_t  g_inject_shock_remaining = 0U;
 
-// ==================== TASK 1: SENSOR SAMPLING (50 Hz, Core 1) ====
+static bool is_valid_sample_rate(uint8_t rate) {
+    return (rate == SAMPLE_RATE_10HZ || rate == SAMPLE_RATE_20HZ || rate == SAMPLE_RATE_50HZ);
+}
+
+// ==================== TASK 1: SENSOR SAMPLING (10/20/50 Hz, Core 1) ====
 static void vSensorTask(void *pvParameters) {
     (void)pvParameters;
     TickType_t last_wake_tick = xTaskGetTickCount();
     uint16_t   seq_num        = 0U;
 
     for (;;) {
-        // Exact 20 ms period (50 Hz) without cumulative drift
-        vTaskDelayUntil(&last_wake_tick, pdMS_TO_TICKS(SAMPLE_PERIOD_MS));
+        const uint8_t  rate_hz   = g_sample_rate_hz;
+        const uint32_t period_ms = 1000U / (is_valid_sample_rate(rate_hz) ? rate_hz : DEFAULT_SAMPLE_RATE);
+
+        // Exact periodic sampling without cumulative drift (20 ms @ 50 Hz, 50 ms @ 20 Hz, 100 ms @ 10 Hz)
+        vTaskDelayUntil(&last_wake_tick, pdMS_TO_TICKS(period_ms));
 
         const uint32_t now_ms = millis();
 
@@ -56,18 +67,33 @@ static void vSensorTask(void *pvParameters) {
             Serial.println("[BTN] Fault button pressed -> injecting over-temp (125.0 C)");
         }
 
+        const uint32_t inject_until = g_inject_temp_until_ms;
+        const bool sw_temp_fault =
+            (inject_until != 0U) && (static_cast<int32_t>(inject_until - now_ms) > 0);
+        if (inject_until != 0U && !sw_temp_fault) {
+            g_inject_temp_until_ms = 0U;
+        }
+
+        int16_t ax_mg = mpu_ok ? accel.x_mg : 0;
+        int16_t ay_mg = mpu_ok ? accel.y_mg : 0;
+        int16_t az_mg = mpu_ok ? accel.z_mg : 0;
+        if (g_inject_shock_remaining > 0U) {
+            ax_mg = FAULT_INJECT_SHOCK_MG;
+            g_inject_shock_remaining--;
+        }
+
         auto_frame_t frame;
         memset(&frame, 0, sizeof(frame));
         frame.msg_type      = MSG_TELEMETRY;
         frame.seq_num       = seq_num++;
         frame.timestamp_ms  = now_ms;
         frame.rpm           = analog.rpm;
-        frame.coolant_c_x10 = fault_pressed ? FAULT_INJECT_TEMP_X10 : analog.coolant_c_x10;
-        frame.accel_x_mg    = mpu_ok ? accel.x_mg : 0;
-        frame.accel_y_mg    = mpu_ok ? accel.y_mg : 0;
-        frame.accel_z_mg    = mpu_ok ? accel.z_mg : 0;
+        frame.coolant_c_x10 = (fault_pressed || sw_temp_fault) ? FAULT_INJECT_TEMP_X10 : analog.coolant_c_x10;
+        frame.accel_x_mg    = ax_mg;
+        frame.accel_y_mg    = ay_mg;
+        frame.accel_z_mg    = az_mg;
         frame.dtc_bitmask   = 0U;
-        frame.sample_rate   = SAMPLE_RATE_HZ;
+        frame.sample_rate   = rate_hz;
         auto_frame_finalize(&frame);
 
         // Length-1 queue with overwrite ensures SPI always sends the freshest telemetry
@@ -87,14 +113,15 @@ static void vSensorTask(void *pvParameters) {
                 frame.coolant_c_x10,
                 ble_dtc,
                 frame.sample_rate,
-                fault_pressed,
+                fault_pressed || sw_temp_fault,
             };
             xQueueOverwrite(xBleQueue, &snap);
         }
 
         if ((frame.seq_num % LOG_EVERY_N_SAMPLES) == 0U) {
             Serial.printf(
-                "[ESP1 50Hz] #%05u | RPM=%4u | Temp=%5.1fC | Acc=(%5d,%5d,%5d)mg [%s] | BTN=%s | SPI_TX=%lu\n",
+                "[ESP1 %2uHz] #%05u | RPM=%4u | Temp=%5.1fC | Acc=(%5d,%5d,%5d)mg [%s] | BTN=%s | SPI_TX=%lu\n",
+                rate_hz,
                 frame.seq_num,
                 frame.rpm,
                 frame.coolant_c_x10 / 10.0f,
@@ -102,9 +129,51 @@ static void vSensorTask(void *pvParameters) {
                 frame.accel_y_mg,
                 frame.accel_z_mg,
                 mpu_ok ? "OK" : "ERR",
-                fault_pressed ? "PRESSED" : "IDLE",
+                (fault_pressed || sw_temp_fault) ? "FAULT" : "IDLE",
                 static_cast<unsigned long>(g_spi_tx_cnt));
         }
+    }
+}
+
+// ==================== HANDLE FULL-DUPLEX SPI COMMANDS (T3.2/T3.3) ===
+static void handle_spi_command(const auto_frame_t &cmd) {
+    switch (cmd.msg_type) {
+        case MSG_CMD_SETRATE:
+            if (is_valid_sample_rate(cmd.sample_rate)) {
+                g_sample_rate_hz = cmd.sample_rate;
+                Serial.printf("[CMD] Sample rate updated -> %u Hz\n", cmd.sample_rate);
+            }
+            break;
+
+        case MSG_CMD_CLEAR:
+            g_inject_crc_remaining   = 0U;
+            g_inject_temp_until_ms   = 0U;
+            g_inject_shock_remaining = 0U;
+            Serial.println("[CMD] Clear DTC received -> reset software fault injectors");
+            break;
+
+        case MSG_CMD_INJECT: {
+            const uint8_t mode  = cmd.reserved[0];
+            const uint8_t param = cmd.reserved[1];
+            if (mode == FAULT_INJECT_CRC_FLIP) {
+                g_inject_crc_remaining = (param == 0U) ? 1U : param;
+                Serial.printf("[CMD] Inject 1-bit CRC flip on next %u frame(s)\n",
+                              static_cast<unsigned>(g_inject_crc_remaining));
+            } else if (mode == FAULT_INJECT_OVER_TEMP) {
+                const uint32_t dur_s = (param == 0U) ? 3U : param;
+                g_inject_temp_until_ms = millis() + (dur_s * 1000U);
+                Serial.printf("[CMD] Inject over-temp (125.0 C) for %lu s\n",
+                              static_cast<unsigned long>(dur_s));
+            } else if (mode == FAULT_INJECT_SHOCK) {
+                g_inject_shock_remaining = (param == 0U) ? 1U : param;
+                Serial.printf("[CMD] Inject harsh shock (3.0 g) on next %u frame(s)\n",
+                              static_cast<unsigned>(g_inject_shock_remaining));
+            }
+            break;
+        }
+
+        default:
+            break;
     }
 }
 
@@ -116,9 +185,18 @@ static void vSpiSlaveTask(void *pvParameters) {
 
     for (;;) {
         if (xQueueReceive(xFrameQueue, &tx_frame, portMAX_DELAY) == pdTRUE) {
+            // T3.3: Software CRC Fault Injection (flip 1 bit of CRC-16 before SPI DMA TX)
+            if (g_inject_crc_remaining > 0U) {
+                tx_frame.crc16 ^= 0x0001U;
+                g_inject_crc_remaining--;
+            }
+
             if (hal_spi_slave_exchange(&tx_frame, &rx_frame)) {
                 g_spi_tx_cnt++;
-                // rx_frame holds any 32-byte command clocked in from ESP2 MOSI (handled in T3.2)
+                // T3.2: Validate and apply any 32-byte command clocked in from ESP2 MOSI
+                if (auto_frame_validate(&rx_frame)) {
+                    handle_spi_command(rx_frame);
+                }
             }
         }
     }
